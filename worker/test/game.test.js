@@ -153,6 +153,8 @@ test('createGame starts waiting with empty state', () => {
     turnEndsAt: null,
     lastChance: false,
     winnerSeat: null,
+    endReason: null,
+    leftSeat: null,
     rematch: [false, false],
   });
 });
@@ -397,9 +399,21 @@ test('result reveals the opponent secret only after the game is over', () => {
   applyGuess(game, 1, '9876');
 
   const you = viewFor(game, 0, PLAYERS);
-  assert.deepEqual(you.result, { winner: 'you', oppSecret: '2468' });
+  assert.deepEqual(you.result, {
+    winner: 'you',
+    oppSecret: '2468',
+    reason: null,
+    leftSeat: null,
+    leftName: null,
+  });
   const opp = viewFor(game, 1, PLAYERS);
-  assert.deepEqual(opp.result, { winner: 'opp', oppSecret: '1357' });
+  assert.deepEqual(opp.result, {
+    winner: 'opp',
+    oppSecret: '1357',
+    reason: null,
+    leftSeat: null,
+    leftName: null,
+  });
   assert.equal(JSON.stringify(opp).includes('1357'), true);
 });
 

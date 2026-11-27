@@ -279,3 +279,115 @@ test('Room four player rematch waits for all four players', () => {
     room.clearTurnTimer();
   }
 });
+
+test('Room leave during play forfeits and awards the win to the opponent', () => {
+  const { room, ws0, ws1 } = playingRoom();
+  try {
+    room.onLeave(ws0);
+
+    assert.equal(room.game.phase, 'over');
+    assert.equal(room.game.winnerSeat, 1);
+    assert.equal(room.game.endReason, 'forfeit');
+    assert.equal(room.game.leftSeat, 0);
+    assert.equal(room.players.get('player0').left, true);
+
+    const state = ws1.sent.filter((m) => m.t === 'state').at(-1);
+    assert.equal(state.result.winner, 'you');
+    assert.equal(state.result.reason, 'forfeit');
+    assert.equal(state.result.leftName, 'A');
+    assert.equal(state.phase, 'over');
+  } finally {
+    room.clearTurnTimer();
+    room.clearDisconnectTimer('player0');
+    room.clearDisconnectTimer('player1');
+  }
+});
+
+test('Room disconnect grace forfeits after the deadline', async () => {
+  const { room, ws0, ws1 } = playingRoom();
+  try {
+    room.disconnectGraceMs = 30;
+    room.onClose(ws0);
+    assert.equal(room.game.phase, 'playing');
+    assert.equal(room.game.turnEndsAt, null);
+
+    const during = ws1.sent.filter((m) => m.t === 'state').at(-1);
+    assert.ok(during.players[0].graceLeftMs > 0);
+
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(room.game.phase, 'over');
+    assert.equal(room.game.winnerSeat, 1);
+    assert.equal(room.game.endReason, 'disconnect');
+
+    const state = ws1.sent.filter((m) => m.t === 'state').at(-1);
+    assert.equal(state.result.reason, 'disconnect');
+    assert.equal(state.result.winner, 'you');
+  } finally {
+    room.clearTurnTimer();
+    room.clearDisconnectTimer('player0');
+    room.clearDisconnectTimer('player1');
+  }
+});
+
+test('Room reconnect within the grace period cancels the forfeit', async () => {
+  const { room, ws0 } = playingRoom();
+  try {
+    room.disconnectGraceMs = 40;
+    room.onClose(ws0);
+    const again = fakeWs();
+    room.onJoin(again, { pid: 'player0', name: 'A' }, 4);
+
+    assert.equal(room.disconnectTimers.size, 0);
+    assert.equal(room.game.phase, 'playing');
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(room.game.phase, 'playing');
+    assert.equal(room.players.get('player0').connected, true);
+  } finally {
+    room.clearTurnTimer();
+    room.clearDisconnectTimer('player0');
+    room.clearDisconnectTimer('player1');
+  }
+});
+
+test('Room leave during setup returns the remaining player to the lobby', () => {
+  const { room, ws0, ws1 } = setupRoom();
+  try {
+    room.onLeave(ws0);
+
+    assert.equal(room.players.has('player0'), false);
+    assert.equal(room.players.size, 1);
+    assert.equal(room.game.phase, 'waiting');
+
+    const state = ws1.sent.filter((m) => m.t === 'state').at(-1);
+    assert.equal(state.phase, 'waiting');
+    assert.equal(state.names.you, 'B');
+  } finally {
+    room.clearTurnTimer();
+    room.clearDisconnectTimer('player0');
+    room.clearDisconnectTimer('player1');
+  }
+});
+
+test('Room four player leave eliminates the seat and advances the turn', () => {
+  const room = new Room({}, {});
+  try {
+    room.digits = 4;
+    room.game = createGame(4, 4);
+    room.game.phase = 'setup';
+    const sockets = addFourPlayers(room);
+    setSecret(room.game, 0, '1234');
+    setSecret(room.game, 1, '5678');
+    setSecret(room.game, 2, '9012');
+    setSecret(room.game, 3, '3456');
+    startPlaying(room.game, () => 0, Date.now());
+
+    room.onLeave(sockets[0]);
+    assert.equal(room.game.phase, 'playing');
+    assert.deepEqual(room.game.alive, [false, true, true, true]);
+    assert.equal(room.game.turn, 1);
+    assert.equal(room.game.target, null);
+  } finally {
+    room.clearTurnTimer();
+    for (let i = 0; i < 4; i++) room.clearDisconnectTimer('player' + i);
+  }
+});

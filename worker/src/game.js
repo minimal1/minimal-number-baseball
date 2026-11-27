@@ -51,6 +51,8 @@ export function createGame(digits, capacity = 2) {
     turnEndsAt: null,
     lastChance: false,
     winnerSeat: null,
+    endReason: null,
+    leftSeat: null,
     rematch: Array(cap).fill(false),
   };
 }
@@ -248,6 +250,8 @@ export function resetForRematch(game) {
   game.turnEndsAt = null;
   game.lastChance = false;
   game.winnerSeat = null;
+  game.endReason = null;
+  game.leftSeat = null;
   game.rematch = Array(game.capacity).fill(false);
   return game;
 }
@@ -288,6 +292,8 @@ export function viewFor(game, seat, players, now = Date.now()) {
         isMe: i === seat,
         isTurn: game.phase === 'playing' && game.turn === i,
         rematch: !!game.rematch[i],
+        left: !!p.left,
+        graceLeftMs: Number.isFinite(p.graceLeftMs) ? Math.max(0, p.graceLeftMs) : null,
       };
     }),
     turnLeftMs: (game.phase === 'playing' || game.phase === 'setup') && game.turnEndsAt
@@ -299,8 +305,17 @@ export function viewFor(game, seat, players, now = Date.now()) {
     rematchCount: game.rematch.filter(Boolean).length,
     result: over
       ? {
-          winner: cap === 2 ? winner : game.winnerSeat === seat ? 'you' : 'opp',
+          winner: cap === 2
+            ? winner
+            : game.winnerSeat === null
+              ? 'draw'
+              : game.winnerSeat === seat
+                ? 'you'
+                : 'opp',
           oppSecret: cap === 2 ? game.secrets[1 - seat] : null,
+          reason: game.endReason,
+          leftSeat: game.leftSeat,
+          leftName: game.leftSeat === null ? null : (players[game.leftSeat]?.name || null),
         }
       : null,
   };

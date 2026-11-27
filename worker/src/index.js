@@ -17,6 +17,7 @@ import {
 const ROOM_RE = /^[A-Z0-9]{4,8}$/;
 const PID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 const MAX_RAW = 300;
+const DISCONNECT_GRACE_MS = 15_000;
 
 export default {
   async fetch(req, env) {
@@ -49,6 +50,9 @@ export class Room {
     this.digits = null;
     this.game = createGame(4, 2);
     this.turnTimer = null;
+    this.disconnectTimers = new Map();
+    this.disconnectDeadlines = new Map();
+    this.disconnectGraceMs = DISCONNECT_GRACE_MS;
   }
 
   async fetch(req) {
@@ -108,6 +112,9 @@ export class Room {
       case 'rematch':
         this.onRematch(ws);
         return;
+      case 'leave':
+        this.onLeave(ws);
+        return;
       case 'ping':
         this.send(ws, { t: 'pong' });
         return;
@@ -133,6 +140,7 @@ export class Room {
     const existing = this.players.get(pid);
 
     if (existing) {
+      this.clearDisconnectTimer(pid);
       const prev = existing.ws;
       this.byWs.delete(prev);
       if (prev !== ws) {
@@ -279,6 +287,13 @@ export class Room {
       return;
     }
 
+    const hasLeft = Array.from(this.players.values()).some((p) => p.left);
+    if (hasLeft || this.players.size < this.game.capacity) {
+      this.prepareWaitingRoom();
+      this.broadcast();
+      return;
+    }
+
     this.game.rematch[player.seat] = true;
     if (this.game.rematch.every(Boolean)) {
       resetForRematch(this.game);
@@ -287,20 +302,171 @@ export class Room {
     this.broadcast();
   }
 
-  onClose(ws) {
-    const player = this.playerFor(ws);
-    if (!player) return;
-    player.connected = false;
+  onLeave(ws) {
+    const pid = this.byWs.get(ws);
+    if (!pid) return;
+    const player = this.players.get(pid);
+    if (!player || player.ws !== ws) return;
+
+    this.clearDisconnectTimer(pid);
     this.byWs.delete(ws);
+    player.connected = false;
+    player.left = true;
+    player.ws = null;
+    try {
+      ws.close(4002, 'left');
+    } catch {}
+
+    if (this.game.phase === 'playing') {
+      if (this.game.alive[player.seat]) this.forfeitSeat(player, 'forfeit');
+    } else {
+      this.players.delete(pid);
+      this.prepareWaitingRoom();
+    }
+    this.broadcast();
+  }
+
+  onClose(ws) {
+    const pid = this.byWs.get(ws);
+    if (!pid) return;
+    const player = this.players.get(pid);
+    if (!player || player.ws !== ws) return;
+    this.byWs.delete(ws);
+    player.connected = false;
+    player.ws = null;
+    if (!player.left) this.beginDisconnectGrace(pid);
     if (this.game.phase === 'playing' || this.game.phase === 'setup') this.syncTurnTimer();
     this.broadcast();
   }
 
+  beginDisconnectGrace(pid) {
+    this.clearDisconnectTimer(pid);
+    const ms = Math.max(0, this.disconnectGraceMs);
+    const deadline = Date.now() + ms;
+    this.disconnectDeadlines.set(pid, deadline);
+    const id = setTimeout(() => this.onDisconnectTimeout(pid, id), ms);
+    this.disconnectTimers.set(pid, id);
+  }
+
+  clearDisconnectTimer(pid) {
+    const id = this.disconnectTimers.get(pid);
+    if (id) clearTimeout(id);
+    this.disconnectTimers.delete(pid);
+    this.disconnectDeadlines.delete(pid);
+  }
+
+  onDisconnectTimeout(pid, id) {
+    if (this.disconnectTimers.get(pid) !== id) return;
+    this.disconnectTimers.delete(pid);
+    this.disconnectDeadlines.delete(pid);
+    const player = this.players.get(pid);
+    if (!player || player.connected || player.left) return;
+
+    if (this.game.phase === 'playing') {
+      player.left = true;
+      if (this.game.alive[player.seat]) this.forfeitSeat(player, 'disconnect');
+    } else {
+      this.removePlayer(pid);
+    }
+    this.broadcast();
+  }
+
+  forfeitSeat(player, reason) {
+    if (this.game.phase !== 'playing' || !this.game.alive[player.seat]) return;
+    const seat = player.seat;
+    const cap = this.game.capacity;
+    this.game.alive[seat] = false;
+    this.game.endReason = reason;
+    this.game.leftSeat = seat;
+
+    if (cap === 2) {
+      this.game.winnerSeat = 1 - seat;
+      this.game.phase = 'over';
+      this.game.turn = null;
+      this.game.target = null;
+      this.game.turnEndsAt = null;
+      this.syncTurnTimer();
+      return;
+    }
+
+    const survivors = [];
+    for (let i = 0; i < cap; i++) {
+      if (this.game.alive[i]) survivors.push(i);
+    }
+    if (survivors.length <= 1) {
+      this.game.winnerSeat = survivors[0] ?? null;
+      this.game.phase = 'over';
+      this.game.turn = null;
+      this.game.target = null;
+      this.game.turnEndsAt = null;
+      this.syncTurnTimer();
+      return;
+    }
+
+    if (this.game.turn === seat) {
+      this.game.turn = this.nextAliveSeat(seat);
+      this.game.target = null;
+      this.game.turnEndsAt = Date.now() + TURN_MS;
+    } else if (this.game.target === seat) {
+      this.game.target = null;
+      this.game.turnEndsAt = Date.now() + TURN_MS;
+    }
+    this.syncTurnTimer();
+  }
+
+  nextAliveSeat(from) {
+    for (let step = 1; step <= this.game.capacity; step++) {
+      const seat = (from + step) % this.game.capacity;
+      if (this.game.alive[seat]) return seat;
+    }
+    return from;
+  }
+
+  removePlayer(pid) {
+    this.clearDisconnectTimer(pid);
+    const player = this.players.get(pid);
+    if (!player) return;
+    if (player.ws) this.byWs.delete(player.ws);
+    this.players.delete(pid);
+    if (this.players.size === 0) {
+      this.clearTurnTimer();
+      this.digits = null;
+      this.game = createGame(4, 2);
+      return;
+    }
+    if (this.game.phase !== 'playing') this.prepareWaitingRoom();
+  }
+
+  prepareWaitingRoom() {
+    this.clearTurnTimer();
+    for (const [pid, player] of [...this.players]) {
+      if (player.left) {
+        this.clearDisconnectTimer(pid);
+        this.players.delete(pid);
+      }
+    }
+    if (this.players.size === 0) {
+      this.digits = null;
+      this.game = createGame(4, 2);
+      return;
+    }
+    const capacity = this.game.capacity;
+    this.game = createGame(this.digits, capacity);
+    this.game.phase = 'waiting';
+  }
+
   bothConnected() {
+    if (this.game.phase === 'playing') {
+      for (let seat = 0; seat < this.game.capacity; seat++) {
+        if (!this.game.alive[seat]) continue;
+        const player = Array.from(this.players.values()).find((p) => p.seat === seat);
+        if (!player || !player.connected) return false;
+      }
+      return true;
+    }
     if (this.players.size !== this.game.capacity) return false;
     for (const player of this.players.values()) {
-      const needsPlayer = this.game.phase !== 'playing' || this.game.alive[player.seat];
-      if (needsPlayer && !player.connected) return false;
+      if (!player.connected) return false;
     }
     return true;
   }
@@ -401,9 +567,18 @@ export class Room {
     const players = Array.from({ length: this.game.capacity }, () => ({
       name: null,
       connected: false,
+      left: false,
+      graceLeftMs: null,
     }));
-    for (const player of this.players.values()) {
-      players[player.seat] = { name: player.name, connected: player.connected };
+    const now = Date.now();
+    for (const [pid, player] of this.players) {
+      const deadline = this.disconnectDeadlines.get(pid);
+      players[player.seat] = {
+        name: player.name,
+        connected: player.connected,
+        left: !!player.left,
+        graceLeftMs: deadline === undefined ? null : Math.max(0, deadline - now),
+      };
     }
     for (const player of this.players.values()) {
       if (!player.connected) continue;

@@ -48,6 +48,78 @@ button{font-family:inherit}
   display:flex;flex-direction:column;gap:10px;
   width:100%;height:100dvh;min-height:0;overflow:hidden;
 }
+#gameScreen{
+  display:flex;flex-direction:column;gap:inherit;
+  flex:1 1 0;min-height:0;width:100%;
+}
+.lobbyPanel{
+  flex:1 1 0;min-height:0;width:100%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:11px;padding:20px 18px;text-align:center;
+  border-radius:16px;overflow-y:auto;overscroll-behavior:contain;
+  background:linear-gradient(180deg,#3f4b68,#333c57 60%,#2f3851);
+  box-shadow:inset 0 0 0 2px rgba(255,205,117,.16),0 5px 0 rgba(0,0,0,.5);
+}
+.lobbyCards{display:flex;gap:7px;justify-content:center;padding-bottom:2px}
+.lobbyCards i{
+  display:flex;align-items:center;justify-content:center;
+  width:clamp(28px,8.4vw,38px);aspect-ratio:5/7;font-style:normal;
+  font-family:'Press Start 2P';font-size:clamp(10px,3.2vw,14px);
+  color:var(--c,#333);background:linear-gradient(180deg,#fcf4dd,#ecdfc0);
+  border:3px solid var(--dark);border-radius:6px;
+  box-shadow:0 4px 0 rgba(0,0,0,.55);
+  transform:rotate(var(--r,0deg));
+  text-shadow:1px 1px 0 rgba(0,0,0,.14);
+}
+.lobbyTitle{
+  font-family:'Press Start 2P','Galmuri11',monospace;
+  font-size:clamp(22px,7vw,30px);line-height:1.5;
+  color:var(--gold);text-shadow:3px 3px 0 var(--dark);
+}
+.lobbyEn{
+  font-family:'Press Start 2P';font-size:7px;letter-spacing:2px;
+  color:var(--cyan);text-shadow:1px 1px 0 var(--dark);margin-top:-5px;
+}
+.lobbySub{font-size:11px;color:var(--muted)}
+.onlinePill{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:10px;color:var(--muted);
+  padding:4px 10px;border:2px solid var(--dark);border-radius:20px;
+  background:rgba(18,20,31,.42);box-shadow:0 2px 0 rgba(0,0,0,.4);
+}
+.onlinePill b{font-family:'Press Start 2P';font-size:9px;color:var(--green)}
+.onlineLamp{
+  width:8px;height:8px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 7px var(--green);animation:pulse 1.4s infinite;
+}
+.lobbyField{
+  width:100%;max-width:280px;display:flex;flex-direction:column;
+  gap:4px;text-align:left;
+}
+.lobbyLabel{font-size:10px;color:var(--dim);padding-left:3px}
+.lobbyPanel .pixelInput{width:100%;font-size:15px;padding:9px}
+.lobbyPanel .btn-main{max-width:280px;margin-top:0}
+.lobbyOr{
+  display:flex;align-items:center;gap:8px;width:100%;max-width:280px;
+  color:var(--dim);font-size:9px;
+}
+.lobbyOr::before,.lobbyOr::after{
+  content:"";height:2px;flex:1;background:rgba(148,176,194,.2);
+}
+.lobbyHint{font-size:10px;color:var(--dim);line-height:1.6}
+.lobbyInvite{
+  font-size:10px;color:var(--gold);line-height:1.5;
+  padding:5px 9px;border:2px dashed rgba(255,205,117,.42);border-radius:8px;
+  background:rgba(255,205,117,.07);
+}
+.lobbyInvite b{font-family:'Press Start 2P';font-size:8px;letter-spacing:1px}
+.joinMsg{font-size:11px;color:var(--muted);line-height:1.6}
+.codeInput{
+  font-family:'Press Start 2P';font-size:16px;letter-spacing:4px;
+  text-transform:uppercase;
+}
+.joinErr{font-size:10px;color:var(--red);min-height:13px;line-height:1.4}
+.modal .minibtn{width:100%;font-size:11px;padding:9px}
 .panel{
   background:linear-gradient(180deg,var(--panel2),var(--panel));
   border:3px solid var(--dark);
@@ -1016,6 +1088,29 @@ button{font-family:inherit}
 <body>
 <canvas id="bg"></canvas>
 <div id="app">
+  <section id="lobbyPanel" class="panel lobbyPanel">
+    <div class="lobbyCards" aria-hidden="true">
+      <i style="--c:#41a6f6;--r:-5deg">1</i>
+      <i style="--c:#a7f070;--r:3deg">2</i>
+      <i style="--c:#ef7d57;--r:-2deg">3</i>
+      <i style="--c:#ffcd75;--r:5deg">4</i>
+    </div>
+    <div class="lobbyTitle">숫자야구</div>
+    <div class="lobbyEn">NUMBER BASEBALL</div>
+    <div class="lobbySub">친구와 1대1 · 4인 생존전</div>
+    <div class="onlinePill"><span class="onlineLamp"></span>현재 <b id="lobbyOnline">-</b>명 접속 중</div>
+    <label class="lobbyField">
+      <span class="lobbyLabel">닉네임</span>
+      <input id="lobbyName" class="pixelInput" maxlength="12" placeholder="이름 입력" autocomplete="off">
+    </label>
+    <button id="createRoomBtn" class="btn-main" type="button">방 만들기</button>
+    <div class="lobbyOr"><span>또는</span></div>
+    <button id="joinRoomBtn" class="btn-main orange" type="button">게임 참가</button>
+    <div class="lobbyHint">방을 만들고 코드를 친구에게 보내세요</div>
+    <div class="lobbyInvite hidden" id="lobbyInvite">초대 코드 <b id="lobbyInviteCode"></b>가 입력되어 있어요</div>
+  </section>
+
+  <div id="gameScreen" class="hidden">
   <header class="hdr">
     <div class="panel chip-room">
       <span id="roomCode">----</span>
@@ -1129,6 +1224,7 @@ button{font-family:inherit}
     <button id="rematchBtn" class="btn-main orange" type="button">한 판 더!</button>
     <div class="rematchState" id="rematchState"></div>
   </section>
+  </div>
 </div>
 
 <div id="flash"></div>
@@ -1149,9 +1245,20 @@ button{font-family:inherit}
 
 <div id="nameModal" class="modalWrap hidden">
   <div class="panel modal">
-    <div class="modalTitle">도전자 이름</div>
+    <div class="modalTitle" id="nameTitle">도전자 이름</div>
     <input id="nameInput" class="pixelInput" maxlength="12" placeholder="이름 입력" autocomplete="off">
     <button id="nameOk" class="btn-main" type="button">입장!</button>
+  </div>
+</div>
+
+<div id="joinModal" class="modalWrap hidden">
+  <div class="panel modal">
+    <div class="modalTitle">게임 참가</div>
+    <div class="joinMsg">친구에게 받은 방 코드를 입력하세요</div>
+    <input id="joinCode" class="pixelInput codeInput" maxlength="8" placeholder="ABCDE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <div class="joinErr" id="joinErr"></div>
+    <button id="joinOk" class="btn-main" type="button">참가!</button>
+    <button id="joinCancel" class="minibtn" type="button">돌아가기</button>
   </div>
 </div>
 
@@ -1179,8 +1286,10 @@ const CONF_COLORS = ["#ffcd75","#e8465a","#41a6f6","#a7f070","#f4f4f4","#ef7d57"
 
 let digits = QS.get("d") === "3" ? 3 : 4;
 let capacity = QS.get("p") === "4" ? 4 : 2;
-let room = (QS.get("room") || "").toUpperCase();
-if (!/^[A-Z0-9]{4,8}$/.test(room)) room = genCode();
+const inviteRaw = (QS.get("room") || "").toUpperCase();
+let pendingInvite = /^[A-Z0-9]{4,8}$/.test(inviteRaw) ? inviteRaw : "";
+let room = pendingInvite;
+let inRoom = false;
 
 let myName = sessionStorage.getItem("bb_name") || "";
 const pid = (() => {
@@ -1195,6 +1304,10 @@ const pid = (() => {
 const $ = (id) => document.getElementById(id);
 const appEl = $("app"), ov = $("ov"), ovInner = $("ovInner"), flashEl = $("flash");
 const els = {
+  lobby: $("lobbyPanel"), gameScreen: $("gameScreen"), lobbyName: $("lobbyName"),
+  lobbyOnline: $("lobbyOnline"), lobbyInvite: $("lobbyInvite"), lobbyInviteCode: $("lobbyInviteCode"),
+  createRoom: $("createRoomBtn"), joinRoom: $("joinRoomBtn"),
+  joinModal: $("joinModal"), joinCode: $("joinCode"), joinOk: $("joinOk"), joinCancel: $("joinCancel"), joinErr: $("joinErr"),
   room: $("roomCode"), copy: $("copyBtn"), digits: $("digitsBadge"), dot: $("connDot"),
   wait: $("waitPanel"), waitCode: $("waitCode"), waitTitle: $("waitTitle"), waitDesc: $("waitDesc"), waitNames: $("waitNames"),
   timeSettings: $("timeSettings"), setupTime: $("setupTime"), turnTime: $("turnTime"), timeHint: $("timeHint"),
@@ -1214,7 +1327,7 @@ const els = {
   resLabel: $("resLabel"), resNote: $("resNote"),
   rematch: $("rematchBtn"), rematchState: $("rematchState"),
   mute: $("muteBtn"), share: $("shareBtn"),
-  modal: $("nameModal"), nameInput: $("nameInput"), nameOk: $("nameOk"),
+  modal: $("nameModal"), nameTitle: $("nameTitle"), nameInput: $("nameInput"), nameOk: $("nameOk"),
   leaveBtn: $("leaveBtn"), leaveModal: $("leaveModal"), leaveCancel: $("leaveCancel"), leaveOk: $("leaveOk"),
   netBanner: $("netBanner"), netText: $("netText"), netLeave: $("netLeave"),
   loader: $("loader"), loadTitle: $("loadTitle"), loadSub: $("loadSub"), loadRetry: $("loadRetry"),
@@ -1249,10 +1362,133 @@ function genCode() {
 }
 function syncURL() {
   const u = new URL(location.href);
-  u.searchParams.set("room", room);
-  u.searchParams.set("d", String(digits));
-  u.searchParams.set("p", String(capacity));
+  if (inRoom && room) {
+    u.searchParams.set("room", room);
+    u.searchParams.set("d", String(digits));
+    u.searchParams.set("p", String(capacity));
+  } else {
+    u.searchParams.delete("room");
+    u.searchParams.delete("d");
+    u.searchParams.delete("p");
+  }
   history.replaceState(null, "", u);
+}
+function applyScreen() {
+  els.lobby.classList.toggle("hidden", inRoom);
+  els.gameScreen.classList.toggle("hidden", !inRoom);
+  els.leaveBtn.classList.toggle("hidden", !inRoom);
+}
+function renderLobby() {
+  if (document.activeElement !== els.lobbyName) els.lobbyName.value = myName;
+  if (pendingInvite) {
+    els.lobbyInviteCode.textContent = pendingInvite;
+    els.lobbyInvite.classList.remove("hidden");
+    if (document.activeElement !== els.joinCode) els.joinCode.value = pendingInvite;
+  } else {
+    els.lobbyInvite.classList.add("hidden");
+    if (document.activeElement !== els.joinCode) els.joinCode.value = "";
+  }
+  applyScreen();
+}
+function takeLobbyName() {
+  const v = els.lobbyName.value.trim().slice(0, 12);
+  if (!v) {
+    sfx.err();
+    toast("닉네임을 먼저 입력해 주세요", "err");
+    shake(els.lobbyName);
+    els.lobbyName.focus();
+    return "";
+  }
+  if (v !== myName) {
+    myName = v;
+    sessionStorage.setItem("bb_name", myName);
+  }
+  return v;
+}
+function resetRoomState() {
+  S = null;
+  prevS = null;
+  baseline = true;
+  pendingOpt = null;
+  clearTimeRequest();
+  clearStartRequest();
+  resultDeferred = false;
+  mySeat = null;
+  turnDeadline = 0;
+  oppGraceDeadline = 0;
+  oppGraceName = "";
+  lastHistSig = "";
+  q = [];
+  skipping = false;
+  skipFn = null;
+  ovHide();
+  closeLeave();
+  els.joinModal.classList.add("hidden");
+  clearGuess();
+  logTab = "all";
+}
+function closeSocket() {
+  intentional = true;
+  wsGen++;
+  stopHeartbeat();
+  clearTimeout(wsTimer);
+  const old = ws;
+  ws = null;
+  try { old && old.close(); } catch (_) {}
+  connState = "off";
+  renderConn();
+}
+function goLobby(message, isError) {
+  inRoom = false;
+  closeSocket();
+  resetRoomState();
+  room = "";
+  pendingInvite = "";
+  hideLoader();
+  renderLobby();
+  syncURL();
+  if (message) toast(message, isError ? "err" : "");
+}
+function enterRoom(code, title, sub) {
+  inRoom = true;
+  room = code;
+  pendingInvite = "";
+  resetRoomState();
+  applyScreen();
+  syncURL();
+  showLoader(title, sub);
+  connect();
+}
+function createRoom() {
+  if (inRoom) return;
+  if (!takeLobbyName()) return;
+  sfx.click();
+  vibrate(15);
+  enterRoom(genCode(), "방 만드는 중...", "새 방을 준비하는 중...");
+}
+function openJoin() {
+  if (inRoom) return;
+  if (!takeLobbyName()) return;
+  if (!els.joinCode.value && pendingInvite) els.joinCode.value = pendingInvite;
+  els.joinErr.textContent = "";
+  els.joinModal.classList.remove("hidden");
+  sfx.click();
+  vibrate(10);
+  setTimeout(() => els.joinCode.focus(), 60);
+}
+function tryJoin() {
+  const code = els.joinCode.value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,8}$/.test(code)) {
+    els.joinErr.textContent = "4~8자리 영문·숫자 코드를 입력하세요";
+    shake(els.joinModal.querySelector(".modal"));
+    sfx.err();
+    return;
+  }
+  if (!takeLobbyName()) return;
+  sfx.click();
+  vibrate(15);
+  els.joinModal.classList.add("hidden");
+  enterRoom(code, "방에 참가하는 중...", code + " 방으로 연결하는 중...");
 }
 function shake(elm) {
   elm.classList.remove("shake");
@@ -1315,7 +1551,7 @@ function hideLoader() {
 function updateNetBanner() {
   const banner = els.netBanner;
   if (!banner) return;
-  if (loaderOpen) {
+  if (!inRoom || loaderOpen) {
     banner.classList.add("hidden");
     return;
   }
@@ -1559,6 +1795,7 @@ function loop(t) {
 requestAnimationFrame(loop);
 
 function wsUrl() {
+  if (!inRoom || !room) return null;
   if (DEMO) return "demo://room";
   const p = "/ws?room=" + encodeURIComponent(room) + "&d=" + digits + "&p=" + capacity;
   if (IS_LOCAL) return "ws://" + location.hostname + ":8787" + p;
@@ -1566,13 +1803,18 @@ function wsUrl() {
   return WORKER_URL.replace(/\/$/, "") + p;
 }
 function connect() {
+  if (!inRoom || !room) return;
   clearTimeout(wsTimer);
   clearInterval(pingTimer);
   intentional = false;
   connState = "connecting";
   renderConn();
   const u = wsUrl();
-  if (!u) { toast("WORKER_URL이 설정되지 않았어요", "err"); return; }
+  if (!u) {
+    hideLoader();
+    goLobby("서버 주소가 설정되지 않았어요", true);
+    return;
+  }
   const gen = ++wsGen;
   let sock;
   try {
@@ -1626,6 +1868,7 @@ function stopHeartbeat() {
   pingTimer = null;
 }
 function forceReconnect() {
+  if (!inRoom) return;
   if (connState === "connecting") return;
   wsGen++;
   try { if (ws) ws.close(); } catch (_) {}
@@ -1634,6 +1877,7 @@ function forceReconnect() {
   connect();
 }
 function scheduleReconnect() {
+  if (!inRoom) return;
   clearTimeout(wsTimer);
   wsTimer = setTimeout(() => connect(), 1500);
 }
@@ -1645,12 +1889,14 @@ function renderConn() {
   updateNetBanner();
 }
 addEventListener("online", () => {
+  if (!inRoom) return;
   if (connState !== "on") {
     clearTimeout(wsTimer);
     connect();
   }
 });
 document.addEventListener("visibilitychange", () => {
+  if (!inRoom) return;
   if (document.hidden) return;
   if (connState !== "on") {
     clearTimeout(wsTimer);
@@ -1686,18 +1932,13 @@ function onError(code) {
     clearStartRequest();
     if (S) render();
   }
-  toast(msgs[code] || String(code), code === "full" || code === "invalid" ? "err" : "");
   sfx.err();
   vibrate([60, 40, 60]);
   if (code === "full") {
-    intentional = true;
-    try { ws && ws.close(); } catch (_) {}
-    room = genCode();
-    clearGuess();
-    syncURL();
-    toast("새 방 코드: " + room, "");
-    setTimeout(connect, 1000);
+    goLobby("방이 가득 찼어요. 다른 코드로 참가해 주세요.", true);
+    return;
   }
+  toast(msgs[code] || String(code), code === "invalid" ? "err" : "");
 }
 
 function updateGrace(st) {
@@ -2956,37 +3197,8 @@ function doLeave() {
   closeLeave();
   sfx.click();
   vibrate(30);
-  intentional = true;
-  send({ t: "leave" });
-  wsGen++;
-  stopHeartbeat();
-  clearTimeout(wsTimer);
-  const old = ws;
-  ws = null;
-  try { old && old.close(); } catch (_) {}
-  connState = "off";
-  renderConn();
-  S = null;
-  prevS = null;
-  baseline = true;
-  pendingOpt = null;
-  clearTimeRequest();
-  clearStartRequest();
-  resultDeferred = false;
-  mySeat = null;
-  turnDeadline = 0;
-  oppGraceDeadline = 0;
-  oppGraceName = "";
-  lastHistSig = "";
-  q = [];
-  skipping = false;
-  skipFn = null;
-  ovHide();
-  clearGuess();
-  room = genCode();
-  syncURL();
-  showLoader("방을 나왔어요", "새 방을 준비하는 중...");
-  setTimeout(connect, 250);
+  if (ws && ws.readyState === 1) send({ t: "leave" });
+  goLobby("방에서 나왔어요", false);
 }
 els.leaveBtn.addEventListener("click", openLeave);
 els.netLeave.addEventListener("click", openLeave);
@@ -3004,6 +3216,7 @@ els.loadRetry.addEventListener("click", () => {
 });
 
 function openName() {
+  els.nameTitle.textContent = inRoom ? "이름 변경" : "도전자 이름";
   els.modal.classList.remove("hidden");
   els.nameInput.value = myName || "";
   setTimeout(() => els.nameInput.focus(), 60);
@@ -3016,14 +3229,16 @@ els.nameOk.addEventListener("click", () => {
   sessionStorage.setItem("bb_name", myName);
   els.modal.classList.add("hidden");
   sfx.click();
-  if (!ws) {
-    showLoader("방 만드는 중...", "도전자를 입장시키는 중...");
-    connect();
+  if (!inRoom) {
+    renderLobby();
+    return;
   }
-  else if (changed && connState === "on") send({ t: "join", pid, name: myName });
-  else if (changed) {
-    showLoader("다시 연결 중...", "도전자 정보를 갱신하는 중...");
-    connect();
+  if (changed) {
+    if (connState === "on") send({ t: "join", pid, name: myName });
+    else if (!ws) {
+      showLoader("다시 연결 중...", "도전자 정보를 갱신하는 중...");
+      connect();
+    }
   }
 });
 els.nameInput.addEventListener("keydown", (e) => {
@@ -3036,6 +3251,33 @@ els.logTabs.addEventListener("click", (e) => {
   logTab = tab.dataset.tab || "all";
   sfx.click();
   updateHist();
+});
+els.createRoom.addEventListener("click", createRoom);
+els.joinRoom.addEventListener("click", openJoin);
+els.lobbyName.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    createRoom();
+  }
+});
+els.joinOk.addEventListener("click", tryJoin);
+els.joinCancel.addEventListener("click", () => {
+  els.joinModal.classList.add("hidden");
+  sfx.click();
+});
+els.joinModal.addEventListener("pointerdown", (e) => {
+  if (e.target === els.joinModal) els.joinModal.classList.add("hidden");
+});
+els.joinCode.addEventListener("input", () => {
+  const v = els.joinCode.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+  if (els.joinCode.value !== v) els.joinCode.value = v;
+  els.joinErr.textContent = "";
+});
+els.joinCode.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    tryJoin();
+  }
 });
 
 function judgeMock(secret, guess) {
@@ -3692,19 +3934,14 @@ class MockWS4 {
   }
 }
 
-syncURL();
 buildHand();
 els.play.classList.add("hidden");
 syncMute();
 els.digits.textContent = capacity > 2 ? capacity + "인·" + digits + "자" : digits + "자리" + (DEMO ? " · DEMO" : "");
-els.room.textContent = room;
-els.waitCode.textContent = room;
+els.room.textContent = room || "----";
+els.waitCode.textContent = room || "-----";
+renderLobby();
 if (DEMO) toast("데모 모드 — CPU와 대전", "");
-if (myName) {
-  showLoader("방 만드는 중...", "도전자를 입장시키는 중...");
-  connect();
-}
-else openName();
 </script>
 </body>
 </html>

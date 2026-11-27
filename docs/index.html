@@ -386,7 +386,7 @@ button{font-family:inherit}
 .resTitle.lose{color:var(--red)}
 .resTitle.draw{color:var(--muted)}
 .resLabel{font-size:11px;color:var(--muted);margin-top:2px}
-.resNote{font-size:12px;color:var(--gold);line-height:1.6;margin:2px 0 12px;text-shadow:1px 1px 0 var(--dark)}
+.resNote{font-size:12px;color:var(--gold);line-height:1.6;margin:2px 0 12px;text-shadow:1px 1px 0 var(--dark);white-space:pre-line}
 .oppSecretRow{display:flex;gap:8px;justify-content:center;margin:10px 0 12px}
 .oppSecretRow .card{width:40px;margin-left:0;cursor:default}
 .oppSecretRow .card .rank{font-size:13px}
@@ -515,7 +515,7 @@ button{font-family:inherit}
 #flash{position:fixed;inset:0;z-index:55;pointer-events:none;background:var(--red);opacity:0}
 #flash.on{animation:flashk .45s}
 #toast{
-  position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:90;
+  position:fixed;top:calc(62px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:90;
   display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;
   width:max-content;max-width:92vw;
 }
@@ -538,14 +538,39 @@ button{font-family:inherit}
   text-shadow:2px 2px 0 var(--dark);white-space:nowrap;
   animation:pophit 1.1s forwards;
 }
-#muteBtn{position:fixed;right:12px;bottom:12px;z-index:92;min-width:64px}
+#muteBtn{position:fixed;right:max(12px,calc(50% - 228px));bottom:12px;z-index:92;min-width:64px}
+.leaveBtn{
+  position:fixed;left:max(12px,calc(50% - 228px));bottom:12px;z-index:45;min-width:64px;
+  background:var(--red);color:#fff;
+}
+.netBanner{
+  display:flex;align-items:center;gap:8px;
+  padding:8px 10px;border-radius:10px;
+  background:#5b1f2b;color:#ffd9d9;
+  border:3px solid var(--red);box-shadow:0 4px 0 rgba(0,0,0,.5);
+  font-size:12px;line-height:1.4;animation:risein .25s;
+}
+.netBanner.reconnect{background:#4b432d;border-color:var(--gold);color:#fff0c8}
+.netBanner .nbDot{
+  width:9px;height:9px;border-radius:2px;background:var(--red);
+  box-shadow:0 0 8px rgba(232,70,90,.8);flex:0 0 auto;
+  animation:pulse .7s infinite;
+}
+.netBanner.reconnect .nbDot{background:var(--gold);box-shadow:0 0 8px rgba(255,205,117,.8)}
+#netText{flex:1;min-width:0}
+.netBanner .minibtn{flex:0 0 auto;font-size:10px;padding:4px 7px;box-shadow:0 2px 0 var(--dark)}
 .modalWrap{
-  position:fixed;inset:0;z-index:86;
+  position:fixed;inset:0;z-index:93;
   background:rgba(16,19,31,.88);
   display:grid;place-items:center;padding:20px;
 }
 .modal{padding:20px 16px;width:100%;max-width:320px;display:flex;flex-direction:column;gap:12px;text-align:center}
 .modalTitle{font-size:15px;color:var(--gold);text-shadow:2px 2px 0 var(--dark)}
+.leaveMsg{font-size:12px;color:var(--muted);line-height:1.7}
+.modalBtns{display:flex;gap:8px;align-items:stretch}
+.modalBtns .minibtn{flex:1;font-size:12px;padding:10px 8px}
+.modalBtns .btn-main{flex:1;margin-top:0;padding:10px;font-size:14px}
+.btn-main.danger{background:linear-gradient(180deg,#ef5b66,#b13e53)}
 .pixelInput{
   font-family:'Galmuri11';font-size:16px;color:#f4f4f4;text-align:center;
   background:var(--panelDark);border:3px solid var(--dark);border-radius:10px;
@@ -593,8 +618,46 @@ button{font-family:inherit}
 .drow .dko{font-family:'Press Start 2P';font-size:7px;color:var(--red);flex:0 0 auto}
 .drow .dauto{font-size:8px;color:var(--red);flex:0 0 auto}
 .dashEmpty{font-size:10px;color:var(--dim);text-align:center;padding:18px 4px;line-height:1.6}
+.loadWrap{
+  position:fixed;inset:0;z-index:94;display:none;
+  align-items:center;justify-content:center;padding:24px;
+  background:#10131f;
+  background-image:radial-gradient(circle at 50% 40%,#1c2547 0%,#10131f 64%);
+}
+.loadWrap.show{display:flex}
+.loadWrap::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(65,166,246,.05) 0 2px,transparent 2px 5px);
+}
+.loadBox{
+  position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:14px;
+  width:100%;max-width:320px;text-align:center;
+}
+.loadCards{display:flex;align-items:flex-end;gap:8px;height:64px;padding-top:8px}
+.loadCards i{
+  display:block;width:28px;aspect-ratio:5/7;
+  background:linear-gradient(180deg,#fcf4dd,#ecdfc0);
+  border:3px solid var(--dark);border-radius:6px;
+  box-shadow:0 4px 0 rgba(0,0,0,.55);
+  animation:loadhop .9s cubic-bezier(.3,1.4,.5,1) infinite;
+}
+.loadCards i:nth-child(2){animation-delay:.1s;background:linear-gradient(180deg,#ffd98e,#e6b13f)}
+.loadCards i:nth-child(3){animation-delay:.2s;background:linear-gradient(180deg,#bfe3ff,#73a6d9)}
+.loadCards i:nth-child(4){animation-delay:.3s;background:linear-gradient(180deg,#ffb0bc,#d96a7c)}
+.loadTitle{
+  font-size:16px;font-weight:700;color:var(--gold);
+  text-shadow:2px 2px 0 var(--dark);
+}
+.loadSub{font-size:12px;color:var(--muted);line-height:1.6}
+.loadWrap .minibtn{font-size:11px;padding:7px 12px}
+.loadWrap .minibtn.hidden{display:none}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
 @keyframes bounceDot{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes loadhop{
+  0%,100%{transform:translateY(0) rotate(-3deg)}
+  40%{transform:translateY(-20px) rotate(4deg)}
+  70%{transform:translateY(2px) rotate(-1deg)}
+}
 @keyframes risein{from{transform:translateY(10px);opacity:0}}
 @keyframes rowin{from{transform:translateY(8px);opacity:0}}
 @keyframes toastin{from{transform:translateY(-24px);opacity:0}}
@@ -692,6 +755,12 @@ button{font-family:inherit}
     <div id="connDot" class="dot" title="연결 상태"></div>
   </header>
 
+  <div id="netBanner" class="netBanner hidden">
+    <span class="nbDot"></span>
+    <span id="netText">다시 연결 중...</span>
+    <button id="netLeave" class="minibtn" type="button">나가기</button>
+  </div>
+
   <section id="waitPanel" class="panel">
     <div class="waitTop" id="waitTitle">친구와 1대1 숫자야구</div>
     <div class="bigcode" id="waitCode">-----</div>
@@ -779,13 +848,34 @@ button{font-family:inherit}
 <div id="ov"><div id="ovInner"></div></div>
 <canvas id="fx"></canvas>
 <div id="toast"></div>
+<button id="leaveBtn" class="minibtn leaveBtn" type="button">나가기</button>
 <button id="muteBtn" class="minibtn" type="button">♪ ON</button>
+
+<div id="loader" class="loadWrap">
+  <div class="loadBox">
+    <div class="loadCards"><i></i><i></i><i></i><i></i></div>
+    <div class="loadTitle" id="loadTitle">방 만드는 중...</div>
+    <div class="loadSub" id="loadSub">잠시만 기다려 주세요</div>
+    <button id="loadRetry" class="minibtn hidden" type="button">다시 시도</button>
+  </div>
+</div>
 
 <div id="nameModal" class="modalWrap hidden">
   <div class="panel modal">
     <div class="modalTitle">도전자 이름</div>
     <input id="nameInput" class="pixelInput" maxlength="12" placeholder="이름 입력" autocomplete="off">
     <button id="nameOk" class="btn-main" type="button">입장!</button>
+  </div>
+</div>
+
+<div id="leaveModal" class="modalWrap hidden">
+  <div class="panel modal">
+    <div class="modalTitle">방 나가기</div>
+    <div class="leaveMsg">진행 중인 게임은 기권 처리돼요.<br>정말 나갈까요?</div>
+    <div class="modalBtns">
+      <button id="leaveCancel" class="minibtn" type="button">계속하기</button>
+      <button id="leaveOk" class="btn-main danger" type="button">나가기</button>
+    </div>
   </div>
 </div>
 
@@ -832,7 +922,7 @@ const appEl = $("app"), ov = $("ov"), ovInner = $("ovInner"), flashEl = $("flash
 const els = {
   room: $("roomCode"), copy: $("copyBtn"), digits: $("digitsBadge"), dot: $("connDot"),
   wait: $("waitPanel"), waitCode: $("waitCode"), waitTitle: $("waitTitle"), waitDesc: $("waitDesc"), waitNames: $("waitNames"),
-  dbtns: [...document.querySelectorAll(".dbtn")],
+  dbtns: [...document.querySelectorAll(".dbtn:not(.pbtn)")],
   pbtns: [...document.querySelectorAll(".pbtn")],
   oppName: $("oppName"), oppStatus: $("oppStatus"), oppDot: $("oppDot"),
   youName: $("youName"), youStatus: $("youStatus"),
@@ -849,6 +939,9 @@ const els = {
   rematch: $("rematchBtn"), rematchState: $("rematchState"),
   mute: $("muteBtn"), share: $("shareBtn"),
   modal: $("nameModal"), nameInput: $("nameInput"), nameOk: $("nameOk"),
+  leaveBtn: $("leaveBtn"), leaveModal: $("leaveModal"), leaveCancel: $("leaveCancel"), leaveOk: $("leaveOk"),
+  netBanner: $("netBanner"), netText: $("netText"), netLeave: $("netLeave"),
+  loader: $("loader"), loadTitle: $("loadTitle"), loadSub: $("loadSub"), loadRetry: $("loadRetry"),
   toast: $("toast"), dashBtn: $("dashBtn"), dashModal: $("dashModal"), dashClose: $("dashClose"),
   dashPlayers: $("dashPlayers"), dashList: $("dashList"),
   targetRow: $("targetRow"), targetName: $("targetName"), targetLabel: $("targetLabel")
@@ -860,6 +953,9 @@ let pinTipShown = false;
 let turnDeadline = 0, locksDirty = false;
 let mySeat = null, dashOpen = false;
 let wsGen = 0, pingTimer = null, lastPong = 0;
+let pendingOpt = null, resultDeferred = false;
+let loaderOpen = false, loaderTimer = null;
+let oppGraceDeadline = 0, oppGraceName = "";
 
 function el(tag, cls, txt) {
   const e = document.createElement(tag);
@@ -885,6 +981,11 @@ function shake(elm) {
   void elm.offsetWidth;
   elm.classList.add("shake");
 }
+function vibrate(pattern) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(pattern);
+  } catch (_) {}
+}
 function flash() {
   flashEl.classList.remove("on");
   void flashEl.offsetWidth;
@@ -894,6 +995,51 @@ function toast(msg, cls) {
   const t = el("div", "toast" + (cls ? " " + cls : ""), msg);
   els.toast.append(t);
   setTimeout(() => t.remove(), 2600);
+}
+function showLoader(title, sub) {
+  loaderOpen = true;
+  els.loadTitle.textContent = title || "방 만드는 중...";
+  els.loadSub.textContent = sub || "잠시만 기다려 주세요";
+  els.loadRetry.classList.add("hidden");
+  els.loader.classList.add("show");
+  clearTimeout(loaderTimer);
+  loaderTimer = setTimeout(() => {
+    if (!loaderOpen) return;
+    els.loadTitle.textContent = "연결이 늦어지고 있어요";
+    els.loadSub.textContent = "네트워크를 확인하고 다시 시도해 주세요";
+    els.loadRetry.classList.remove("hidden");
+  }, 8000);
+  updateNetBanner();
+}
+function hideLoader() {
+  loaderOpen = false;
+  clearTimeout(loaderTimer);
+  loaderTimer = null;
+  els.loader.classList.remove("show");
+  els.loadRetry.classList.add("hidden");
+  updateNetBanner();
+}
+function updateNetBanner() {
+  const banner = els.netBanner;
+  if (!banner) return;
+  if (loaderOpen) {
+    banner.classList.add("hidden");
+    return;
+  }
+  const reconnect = connState !== "on";
+  let text = "";
+  if (reconnect) {
+    text = connState === "connecting" ? "연결하는 중..." : "연결이 끊겼어요 · 다시 연결 중...";
+  } else if (oppGraceDeadline && S && S.phase !== "over") {
+    const left = Math.max(0, oppGraceDeadline - performance.now());
+    const who = oppGraceName ? shortName(oppGraceName, 7) : "상대";
+    text = left > 0
+      ? who + " 연결 끊김 · " + Math.ceil(left / 1000) + "초 후 기권"
+      : who + " 연결 끊김 · 기권 처리 중...";
+  }
+  banner.classList.toggle("hidden", !text);
+  banner.classList.toggle("reconnect", reconnect);
+  if (text) els.netText.textContent = text;
 }
 function popText(x, y, txt, color, cls) {
   const d = el("div", "poptxt" + (cls ? " " + cls : ""), txt);
@@ -919,6 +1065,7 @@ function showReceivedHit() {
   dmgVignette();
   shake(appEl);
   sfx.hit();
+  vibrate(70);
   els.mySecretRow.classList.remove("hit");
   void els.mySecretRow.offsetWidth;
   els.mySecretRow.classList.add("hit");
@@ -1202,6 +1349,7 @@ function send(obj) {
 }
 function renderConn() {
   els.dot.classList.toggle("on", connState === "on");
+  updateNetBanner();
 }
 addEventListener("online", () => {
   if (connState !== "on") {
@@ -1228,6 +1376,7 @@ function onError(code) {
   };
   toast(msgs[code] || String(code), code === "full" || code === "invalid" ? "err" : "");
   sfx.err();
+  vibrate([60, 40, 60]);
   if (code === "full") {
     intentional = true;
     try { ws && ws.close(); } catch (_) {}
@@ -1239,9 +1388,23 @@ function onError(code) {
   }
 }
 
+function updateGrace(st) {
+  oppGraceDeadline = 0;
+  oppGraceName = "";
+  if (!st || st.phase === "over") return;
+  const gone = (st.players || [])
+    .filter((p) => !p.isMe && !p.connected && p.name && p.alive !== false && typeof p.graceLeftMs === "number")
+    .sort((a, b) => a.graceLeftMs - b.graceLeftMs);
+  if (!gone.length) return;
+  oppGraceDeadline = performance.now() + gone[0].graceLeftMs;
+  oppGraceName = gone[0].name;
+}
+
 function onState(st) {
   const first = baseline;
+  const pending = pendingOpt;
   baseline = false;
+  pendingOpt = null;
   if (st.capacity && st.capacity !== capacity) {
     capacity = st.capacity;
     syncURL();
@@ -1256,6 +1419,7 @@ function onState(st) {
   turnDeadline = (st.phase === "playing" || st.phase === "setup") && typeof st.turnLeftMs === "number"
     ? performance.now() + st.turnLeftMs
     : 0;
+  const overNow = !first && !!prevS && st.phase === "over" && prevS.phase !== "over";
   const jobs = [];
   if (!first && prevS) {
     if (capacity > 2) {
@@ -1267,13 +1431,37 @@ function onState(st) {
       nt.forEach((g) => jobs.push(() => ovGuess(g, "opp", st)));
       nm.forEach((g) => jobs.push(() => ovGuess(g, "you", st)));
     }
-    if (st.phase === "over" && prevS.phase !== "over" && !jobs.length) jobs.push(() => ovFinaleSolo(st));
+    if (st.phase === "over") {
+      if (overNow && jobs.length) {
+        resultDeferred = true;
+        jobs.push(() => ovFinaleQueued(st));
+      } else if (overNow) {
+        resultDeferred = false;
+      }
+    } else {
+      resultDeferred = false;
+    }
+    if (overNow && st.result?.reason) {
+      toast(
+        st.result.reason === "disconnect"
+          ? "상대 연결이 끊겨 기권 처리됐어요"
+          : "상대가 방을 나갔어요",
+        "err"
+      );
+      vibrate([50, 40, 50]);
+    }
     if (st.phase === "over" || st.phase === "waiting" || (prevS.phase !== "setup" && st.phase === "setup")) clearGuess();
     else if (prevS.phase === "setup" && st.phase === "playing") clearGuess();
     else if (prevS.myTurn && !st.myTurn) keepPinned();
     if (prevS.phase === "over" && st.phase === "setup") {
       toast("새 판 시작!", "");
       sfx.turn();
+    }
+    if (prevS.phase === "over" && st.phase === "waiting") {
+      toast("새 상대를 기다리는 중...", "");
+    }
+    if (prevS.phase === "setup" && st.phase === "waiting" && (prevS.names?.opp || prevS.players?.some((p) => p.name))) {
+      toast("상대가 방을 나갔어요", "err");
     }
     if (prevS.phase === "waiting" && st.phase !== "waiting") {
       toast(capacity > 2 ? "4명 입장 완료! 비밀 숫자를 정하세요" : "상대가 입장했어요!", "");
@@ -1283,7 +1471,9 @@ function onState(st) {
       for (const p of st.players || []) {
         if (p.isMe) continue;
         const before = (prevS.players || []).find((q) => q.seat === p.seat);
-        if (before?.connected && !p.connected && p.name) toast(p.name + " 연결이 끊겼어요", "err");
+        if (before?.connected && !p.connected && p.name) {
+          toast(p.left ? p.name + " 님이 나갔어요" : p.name + " 연결이 끊겼어요", "err");
+        }
         if (!before?.connected && p.connected && before?.name && prevS.phase !== "waiting") toast(p.name + " 돌아왔어요", "");
       }
     } else {
@@ -1292,12 +1482,19 @@ function onState(st) {
     }
     if (!prevS.myTurn && st.myTurn) sfx.turn();
   } else {
+    resultDeferred = false;
     if (st.phase === "playing") keepPinned();
     else clearGuess();
   }
   prevS = st;
   S = st;
+  updateGrace(st);
   render();
+  hideLoader();
+  if (pending) {
+    const actual = pending.kind === "digits" ? st.digits : st.capacity;
+    toast(pending.kind === "digits" ? actual + "자리 새 방으로 이동!" : actual + "인 새 방으로 이동!", "");
+  }
   if (locksDirty && st.phase === "playing") {
     locksDirty = false;
     sendLocks();
@@ -1349,6 +1546,7 @@ function togglePin(i, ev) {
   if (pins.has(i)) {
     pins.delete(i);
     sfx.unlock();
+    vibrate(12);
     if (ev) {
       const r = ev.currentTarget.getBoundingClientRect();
       burst(r.left + r.width / 2, r.top + r.height / 2, { n: 8, colors: ["#94b0c2", "#f4f4f4"], spd: 3 });
@@ -1356,6 +1554,7 @@ function togglePin(i, ev) {
   } else {
     pins.set(i, d);
     sfx.lock();
+    vibrate(16);
     if (!pinTipShown) {
       pinTipShown = true;
       toast("자물쇠로 고정하면 다음 투구에도 유지돼요", "");
@@ -1399,6 +1598,7 @@ function togglePick(d, ev) {
   }
   sel[slot] = d;
   sfx.pick();
+  vibrate(14);
   if (ev) {
     const r = ev.currentTarget.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -1503,6 +1703,7 @@ function render4Roster() {
     card.append(el("div", "p4name", p.name || "빈자리"));
     let status, stCls = "p4st";
     if (!p.name) status = "대기 중";
+    else if (p.left) { status = "나감"; stCls += " out"; }
     else if (!p.alive) { status = "탈락"; stCls += " out"; }
     else if (!p.connected) status = "연결 끊김";
     else if (S.phase === "setup") status = p.secretSet ? "비밀 완료" : "고르는 중";
@@ -1568,7 +1769,7 @@ function renderDash() {
     const row = el("div", "dashP" + (p.isMe ? " me" : "") + (!p.alive ? " out" : ""));
     row.append(el("span", "dpSeat", "P" + (p.seat + 1)));
     row.append(el("span", "dpName", p.name || "빈자리"));
-    row.append(el("span", "dpTag", !p.alive ? "탈락" : !p.connected ? "끊김" : p.isTurn ? "차례" : "생존"));
+    row.append(el("span", "dpTag", p.left ? "나감" : !p.alive ? "탈락" : !p.connected ? "끊김" : p.isTurn ? "차례" : "생존"));
     els.dashPlayers.append(row);
   }
   els.dashList.innerHTML = "";
@@ -1696,10 +1897,19 @@ function updateHist() {
     els.myHist.append(row);
   }
 }
+function resultReasonText(result) {
+  if (!result) return "";
+  const who = result.leftName ? shortName(result.leftName, 8) + " 님" : "상대";
+  if (result.reason === "disconnect") return who + " 연결이 끊겨 기권 처리됐어요";
+  if (result.reason === "forfeit") return who + "이 방을 나갔어요";
+  return "";
+}
 function render() {
   if (!S) return;
+  const capLabel = Number.isFinite(capacity) ? capacity : 2;
+  const dgLabel = Number.isFinite(digits) ? digits : 4;
   els.room.textContent = room;
-  els.digits.textContent = capacity > 2 ? capacity + "인·" + digits + "자" : digits + "자리" + (DEMO ? " · DEMO" : "");
+  els.digits.textContent = capLabel > 2 ? capLabel + "인·" + dgLabel + "자" : dgLabel + "자리" + (DEMO ? " · DEMO" : "");
   els.dashBtn.classList.toggle("hidden", capacity <= 2);
   els.waitCode.textContent = room;
   els.wait.classList.toggle("show", S.phase === "waiting");
@@ -1708,11 +1918,11 @@ function render() {
   els.table.classList.toggle("hidden", S.phase === "waiting");
   els.dbtns.forEach((b) => {
     b.classList.toggle("on", Number(b.dataset.d) === digits);
-    b.disabled = S.phase !== "waiting";
+    b.disabled = S.phase !== "waiting" || !!pendingOpt;
   });
   els.pbtns.forEach((b) => {
     b.classList.toggle("on", Number(b.dataset.p) === capacity);
-    b.disabled = S.phase !== "waiting";
+    b.disabled = S.phase !== "waiting" || !!pendingOpt;
   });
   els.oppName.textContent = S.names.opp || "???";
   els.youName.textContent = S.names.you || myName || "도전자";
@@ -1779,19 +1989,22 @@ function render() {
   } else if (!showSecret) {
     els.mySecretCards.dataset.sig = "";
   }
-  els.result.classList.toggle("show", S.phase === "over");
+  els.result.classList.toggle("show", S.phase === "over" && !resultDeferred);
   if (S.phase === "over" && S.result) {
     if (capacity > 2) {
       const iWon = S.winnerSeat === mySeat;
+      const draw = S.winnerSeat === null;
       const winner = playerAt(S.winnerSeat);
-      els.resTitle.textContent = iWon ? "WIN!" : "LOSE";
-      els.resTitle.className = "resTitle " + (iWon ? "win" : "lose");
+      els.resTitle.textContent = draw ? "DRAW" : iWon ? "WIN!" : "LOSE";
+      els.resTitle.className = "resTitle " + (draw ? "draw" : iWon ? "win" : "lose");
       els.resLabel.textContent = "최후의 생존자";
       els.secretRow.classList.add("hidden");
       els.secretRow.innerHTML = "";
       els.secretRow.dataset.sig = "";
       els.resNote.classList.remove("hidden");
       els.resNote.textContent = winner ? "우승: " + winner.name : "생존자 없음";
+      const reason = resultReasonText(S.result);
+      if (reason) els.resNote.textContent += "\n" + reason;
       const rem = !!S.myRematch;
       const count = S.rematchCount || 0;
       els.rematch.disabled = rem;
@@ -1805,7 +2018,9 @@ function render() {
       els.resTitle.className = "resTitle " + (w === "you" ? "win" : w === "opp" ? "lose" : "draw");
       els.resLabel.textContent = "상대의 비밀";
       els.secretRow.classList.remove("hidden");
-      els.resNote.classList.add("hidden");
+      const reason = resultReasonText(S.result);
+      els.resNote.classList.toggle("hidden", !reason);
+      els.resNote.textContent = reason;
       const sig = "secret:" + S.result.oppSecret;
       if (els.secretRow.dataset.sig !== sig) {
         els.secretRow.dataset.sig = sig;
@@ -1839,8 +2054,9 @@ function render() {
 }
 
 function updateClock() {
-  const active = !!(S && (S.phase === "playing" || S.phase === "setup") && turnDeadline);
+  const active = !!(S && connState === "on" && (S.phase === "playing" || S.phase === "setup") && turnDeadline);
   els.turnClock.classList.toggle("hidden", !active);
+  updateNetBanner();
   if (!active) {
     els.turnClock.classList.remove("danger");
     els.banner.classList.remove("danger");
@@ -1909,16 +2125,28 @@ function tearCard(w) {
   }));
 }
 async function ovFinale4(st, box) {
-  const winner = playerAt(st.winnerSeat);
+  const winner = (st.players || []).find((p) => p.seat === st.winnerSeat) || null;
   const iWon = st.winnerSeat === mySeat;
-  box.append(bigLine(iWon ? "WIN!" : "LOSE", iWon ? "win" : "lose"));
-  if (iWon) { sfx.win(); confetti(130); }
-  else sfx.lose();
+  const draw = st.winnerSeat === null;
+  box.append(bigLine(draw ? "DRAW" : iWon ? "WIN!" : "LOSE", draw ? "draw" : iWon ? "win" : "lose"));
+  if (draw) {
+    sfx.draw();
+    vibrate(60);
+  } else if (iWon) {
+    sfx.win();
+    confetti(130);
+    vibrate([30, 60, 30, 60, 90]);
+  } else {
+    sfx.lose();
+    vibrate([80, 40, 120]);
+  }
   await owait(650);
   const rev = el("div", "reveal");
   rev.append(el("div", "revealLabel", "최후의 생존자"));
   rev.append(el("div", "resWinner", winner ? winner.name : "???"));
   box.append(rev);
+  const reason = resultReasonText(st.result);
+  if (reason) box.append(el("div", "subtxt", reason));
   sfx.stamp(1);
   await owait(500);
   box.append(el("div", "hint", "탭하여 계속"));
@@ -1928,9 +2156,17 @@ async function ovFinale(st, box) {
   if ((st.capacity || 2) > 2) return ovFinale4(st, box);
   const w = st.result.winner;
   box.append(bigLine(w === "you" ? "WIN!" : w === "opp" ? "LOSE" : "DRAW", w === "you" ? "win" : w === "opp" ? "lose" : "draw"));
-  if (w === "you") { sfx.win(); confetti(130); }
-  else if (w === "opp") sfx.lose();
-  else sfx.draw();
+  if (w === "you") {
+    sfx.win();
+    confetti(130);
+    vibrate([30, 60, 30, 60, 90]);
+  } else if (w === "opp") {
+    sfx.lose();
+    vibrate([80, 40, 120]);
+  } else {
+    sfx.draw();
+    vibrate(60);
+  }
   await owait(650);
   const rev = el("div", "reveal");
   rev.append(el("div", "revealLabel", w === "you" ? "상대의 비밀은..." : "상대의 비밀"));
@@ -1942,6 +2178,8 @@ async function ovFinale(st, box) {
   }
   rev.append(row);
   box.append(rev);
+  const reason = resultReasonText(st.result);
+  if (reason) box.append(el("div", "subtxt", reason));
   sfx.stamp(1);
   await owait(500);
   box.append(el("div", "hint", "탭하여 계속"));
@@ -1954,6 +2192,17 @@ async function ovFinaleSolo(st) {
   ovShow();
   await ovFinale(st, ovInner);
   ovHide();
+}
+async function ovFinaleQueued(st) {
+  try {
+    if (S && S.phase === "over") {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      if (S && S.phase === "over") await ovFinaleSolo(st);
+    }
+  } finally {
+    resultDeferred = false;
+    if (S && S.phase === "over") render();
+  }
 }
 async function ovGuess(g, who, st, meta) {
   skipping = false;
@@ -1970,6 +2219,7 @@ async function ovGuess(g, who, st, meta) {
     ov.append(sw);
     setTimeout(() => { inc.remove(); sw.remove(); }, 1700);
     sfx.incoming();
+    vibrate([30, 40, 30]);
     shake(ovInner);
     await owait(380);
   }
@@ -1999,6 +2249,7 @@ async function ovGuess(g, who, st, meta) {
     tc.style.opacity = "1";
     await owait(150);
     const r = tc.getBoundingClientRect();
+    vibrate(who === "opp" ? 18 : 10);
     if (who === "opp") {
       sfx.hit();
       hitRing(r.left + r.width / 2, r.bottom - 6);
@@ -2020,18 +2271,21 @@ async function ovGuess(g, who, st, meta) {
     lines.append(bigLine("정답!", "solve"));
     if (who === "opp") {
       sfx.hit();
+      vibrate(90);
       shake(ovInner);
       burst(innerWidth / 2, innerHeight * 0.42, { n: 26, colors: ["#e8465a", "#b13e53", "#ffcd75"], spd: 6, life: 750 });
     } else if ((st.capacity || 2) > 2) {
       sfx.stamp(1);
+      vibrate([30, 60, 30, 60, 90]);
       burst(innerWidth / 2, innerHeight * 0.42, { n: 20, colors: ["#ffcd75", "#f4f4f4", "#a7f070"], spd: 5, life: 700 });
     } else {
       sfx.win();
+      vibrate([30, 60, 30, 60, 90]);
       confetti(70);
     }
     await owait(800);
     if (st.phase === "over") {
-      await ovFinale(st, lines);
+      await owait(500);
     } else if ((st.capacity || 2) > 2) {
       const tgt = meta?.targetName ? shortName(meta.targetName, 6) : "상대";
       lines.append(el("div", "subtxt" + (who === "opp" ? " red" : ""), who === "opp" ? "탈락! 관전 모드" : tgt + " 탈락!"));
@@ -2047,16 +2301,17 @@ async function ovGuess(g, who, st, meta) {
     flash();
     shake(ov);
     sfx.out();
+    vibrate([80, 40, 120]);
     cards.forEach(tearCard);
     sfx.tear();
     await owait(300);
     lines.append(bigLine("OUT!", "out"));
     await owait(1200);
-    if (st.phase === "over") await ovFinale(st, lines);
   } else {
     if (s > 0) {
       lines.append(bigLine(s + " STRIKE!", "strike"));
       sfx.strikeLine();
+      vibrate(20);
       if (who === "opp") {
         const wr = wrap.getBoundingClientRect();
         hitRing(wr.left + wr.width / 2, wr.top + wr.height / 2);
@@ -2067,6 +2322,7 @@ async function ovGuess(g, who, st, meta) {
     if (b > 0) {
       lines.append(bigLine(b + " BALL!", "ball"));
       sfx.ballLine();
+      vibrate(20);
       if (who === "opp") {
         const wr = wrap.getBoundingClientRect();
         hitRing(wr.left + wr.width / 2, wr.top + wr.height / 2);
@@ -2075,7 +2331,7 @@ async function ovGuess(g, who, st, meta) {
       await owait(520);
     }
     if (st.phase === "over") {
-      await ovFinale(st, lines);
+      await owait(700);
     } else if ((st.capacity || 2) === 2 && who === "opp" && st.oppSolvedFirst) {
       lines.append(el("div", "subtxt red", "나의 마지막 기회!"));
       await owait(1500);
@@ -2151,6 +2407,7 @@ els.submit.addEventListener("click", () => {
   const phase = S.phase;
   const num = sel.join("");
   sfx.click();
+  vibrate(25);
   if (phase === "setup") send({ t: "secret", num });
   else if (phase === "playing") {
     const msg = { t: "guess", num, locks: locksPayload() };
@@ -2167,33 +2424,38 @@ els.rematch.addEventListener("click", () => {
   sfx.click();
   send({ t: "rematch" });
 });
-els.dbtns.forEach((b) => b.addEventListener("click", () => {
-  if (!S || S.phase !== "waiting") return;
-  const d = Number(b.dataset.d);
-  if (d === digits) return;
-  digits = d;
+function startOptionChange(kind, value) {
+  if (!S || S.phase !== "waiting" || pendingOpt || !Number.isInteger(value)) return;
+  const current = kind === "digits" ? digits : capacity;
+  if (value === current) return;
+  pendingOpt = { kind, value };
+  if (kind === "digits") digits = value;
+  else capacity = value;
   room = genCode();
   clearGuess();
   syncURL();
-  toast(digits + "자리 새 방으로 이동!", "");
+  els.dbtns.forEach((b) => { b.disabled = true; });
+  els.pbtns.forEach((b) => { b.disabled = true; });
+  showLoader(
+    kind === "digits" ? value + "자리 방을 준비하는 중..." : value + "인 방을 준비하는 중...",
+    "새 방을 만들고 연결하는 중..."
+  );
+  sfx.click();
+  vibrate(15);
   intentional = true;
-  try { ws && ws.close(); } catch (_) {}
+  wsGen++;
+  stopHeartbeat();
+  const old = ws;
+  ws = null;
+  try { old && old.close(); } catch (_) {}
   clearTimeout(wsTimer);
-  setTimeout(connect, 350);
+  setTimeout(connect, 250);
+}
+els.dbtns.forEach((b) => b.addEventListener("click", () => {
+  startOptionChange("digits", Number(b.dataset.d));
 }));
 els.pbtns.forEach((b) => b.addEventListener("click", () => {
-  if (!S || S.phase !== "waiting") return;
-  const p = Number(b.dataset.p);
-  if (p === capacity) return;
-  capacity = p;
-  room = genCode();
-  clearGuess();
-  syncURL();
-  toast(p + "인 새 방으로 이동!", "");
-  intentional = true;
-  try { ws && ws.close(); } catch (_) {}
-  clearTimeout(wsTimer);
-  setTimeout(connect, 350);
+  startOptionChange("capacity", Number(b.dataset.p));
 }));
 
 function syncMute() {
@@ -2205,6 +2467,65 @@ els.mute.addEventListener("click", () => {
   localStorage.setItem("bb_mute", AS.muted ? "1" : "0");
   if (!AS.muted) { AS.ensure(); sfx.click(); }
   syncMute();
+});
+
+function openLeave() {
+  if (loaderOpen) return;
+  els.leaveModal.classList.remove("hidden");
+  sfx.click();
+  vibrate(10);
+}
+function closeLeave() {
+  els.leaveModal.classList.add("hidden");
+}
+function doLeave() {
+  closeLeave();
+  sfx.click();
+  vibrate(30);
+  intentional = true;
+  send({ t: "leave" });
+  wsGen++;
+  stopHeartbeat();
+  clearTimeout(wsTimer);
+  const old = ws;
+  ws = null;
+  try { old && old.close(); } catch (_) {}
+  connState = "off";
+  renderConn();
+  S = null;
+  prevS = null;
+  baseline = true;
+  pendingOpt = null;
+  resultDeferred = false;
+  mySeat = null;
+  turnDeadline = 0;
+  oppGraceDeadline = 0;
+  oppGraceName = "";
+  lastHistSig = "";
+  q = [];
+  skipping = false;
+  skipFn = null;
+  ovHide();
+  closeDash();
+  clearGuess();
+  room = genCode();
+  syncURL();
+  showLoader("방을 나왔어요", "새 방을 준비하는 중...");
+  setTimeout(connect, 250);
+}
+els.leaveBtn.addEventListener("click", openLeave);
+els.netLeave.addEventListener("click", openLeave);
+els.leaveCancel.addEventListener("click", closeLeave);
+els.leaveOk.addEventListener("click", doLeave);
+els.leaveModal.addEventListener("pointerdown", (e) => {
+  if (e.target === els.leaveModal) closeLeave();
+});
+els.loadRetry.addEventListener("click", () => {
+  els.loadRetry.classList.add("hidden");
+  els.loadTitle.textContent = "다시 연결 중...";
+  els.loadSub.textContent = "잠시만 기다려 주세요";
+  sfx.click();
+  connect();
 });
 
 function openName() {
@@ -2220,9 +2541,15 @@ els.nameOk.addEventListener("click", () => {
   sessionStorage.setItem("bb_name", myName);
   els.modal.classList.add("hidden");
   sfx.click();
-  if (!ws) connect();
+  if (!ws) {
+    showLoader("방 만드는 중...", "도전자를 입장시키는 중...");
+    connect();
+  }
   else if (changed && connState === "on") send({ t: "join", pid, name: myName });
-  else if (changed) connect();
+  else if (changed) {
+    showLoader("다시 연결 중...", "도전자 정보를 갱신하는 중...");
+    connect();
+  }
 });
 els.nameInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") els.nameOk.click();
@@ -2875,7 +3202,10 @@ els.digits.textContent = capacity > 2 ? capacity + "인·" + digits + "자" : di
 els.room.textContent = room;
 els.waitCode.textContent = room;
 if (DEMO) toast("데모 모드 — CPU와 대전", "");
-if (myName) connect();
+if (myName) {
+  showLoader("방 만드는 중...", "도전자를 입장시키는 중...");
+  connect();
+}
 else openName();
 </script>
 </body>

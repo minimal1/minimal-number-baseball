@@ -12,6 +12,10 @@ WebAudio 합성음)로 만들었다.
 - 추측 슬롯 위의 자물쇠를 누르면 그 숫자를 고정해 다음 투구에도 같은 자리에 남길 수 있다.
 - 비밀 선택과 매 턴은 서버가 관리하는 60초. 마지막 10초는 빨갛게 경고한다.
   시간을 넘기면 고정한 자리는 유지한 채 나머지 칸만 랜덤으로 채운 자동 PITCH가 나간다.
+- 방을 나가면 즉시 기권 처리되고, 연결이 끊기면 15초 유예 후 기권 처리된다.
+  유예 안에 같은 pid로 돌아오면 타이머와 판이 그대로 재개된다.
+- 공격 결과와 최종 결과는 별도 오버레이로 나눠서 보여준다.
+- 지원 기기에서는 카드 선택, 피격, STRIKE/BALL, 승패에 맞춰 짧게 진동한다.
 
 ## 구성
 
@@ -38,7 +42,8 @@ baseball/
   - 고정(lock)한 숫자와 자리는 자동 PITCH에도 그대로 유지된다.
   - 비밀 숫자 선택도 60초. 시간 초과 시 아직 고르지 않은 비밀 숫자를 서버가 랜덤으로 채운다.
   - 두 사람 모두 비밀 숫자를 정하면 남은 시간과 관계없이 바로 대전이 시작된다.
-  - 진행에 필요한 플레이어의 연결이 끊기면 타이머는 멈추고, 다시 연결되면 재개한다.
+  - 진행에 필요한 플레이어의 연결이 끊기면 타이머는 멈추고, 15초 안에 돌아오면 재개한다.
+  - 15초가 지나면 해당 플레이어는 기권 처리된다.
 
 ### 1대1 (`p=2`, 기본)
 
@@ -46,6 +51,7 @@ baseball/
 - 선공이 먼저 맞히면 후공에게 마지막 한 번의 기회가 주어진다.
   - 후공도 맞히면 무승부, 후공이 먼저 맞히면 즉시 후공 승리다. 선공이 마지막 기회를 막으면 선공 승리.
 - 한 판 더(rematch)는 양쪽이 모두 눌러야 새 판이 시작된다.
+- 한 플레이어가 나가거나 15초 넘게 연결이 끊기면 남은 플레이어가 승리한다.
 
 ### 4인 생존전 (`p=4`)
 
@@ -56,6 +62,7 @@ baseball/
 - 4인전에는 마지막 기회 규칙이 없다. 생존자가 1명 남는 순간 게임이 끝난다.
 - 탈락한 플레이어는 관전 모드로 전환되어 남은 경기와 공유 전적을 볼 수 있다.
 - 한 판 더는 탈락한 플레이어를 포함해 4명 모두 눌러야 시작된다.
+- 나가거나 15초 넘게 연결이 끊긴 플레이어는 탈락 처리된다.
 - 왼쪽 `공유 전적`과 상단 `전적` 대시보드에서 모든 플레이어의 공격·명중·K.O.·자동 투구를 시간순으로 볼 수 있다.
 
 ## 로컬 실행
@@ -159,6 +166,7 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 | C→S | `{t:"guess",num,target?,locks?}` — 4인전은 `target` 필수, `locks`는 선택 |
 | C→S | `{t:"locks",locks}` — 슬롯별 `null` 또는 숫자 문자열 |
 | C→S | `{t:"rematch"}` |
+| C→S | `{t:"leave"}` — 방에서 나가고 진행 중이면 기권 |
 | C→S | `{t:"ping"}` |
 | S→C | `{t:"state",...}` (플레이어별 시점) |
 | S→C | `{t:"error",code}` — `full`, `invalid`, `not_your_turn`, `phase`, `already` |
@@ -166,14 +174,15 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 
 `state` 공통 필드: `phase`, `digits`, `capacity`, `mySecret`, `myTurn`, `iAmFirst`,
 `mine[]`, `feed[]`, `players[]`, `target`, `turnSeat`, `winnerSeat`,
-`rematchYou`, `myRematch`, `rematchCount`, `result{winner,oppSecret}`,
+`rematchYou`, `myRematch`, `rematchCount`, `result{winner,oppSecret,reason,leftSeat,leftName}`,
 `turnLeftMs` (setup/playing 남은 ms, 연결 끊김/비진행 시 `null`).
 
-- `players[]`: `{seat,name,connected,alive,secretSet,isMe,isTurn,rematch}`
+- `players[]`: `{seat,name,connected,alive,left,secretSet,isMe,isTurn,rematch,graceLeftMs}`
 - `feed[]`: `{by,target,num,s,b,auto?,ko?}` — 좌석 기준 시간순 공유 전적
 - `target`: 현재 차례 플레이어가 지목한 좌석. 아직 없으면 `null`
 - `turnSeat`: 현재 공격 차례 좌석. 게임 종료 시 `null`
 - `winnerSeat`: 우승 좌석. 무승부/진행 중에는 `null`
+- `result.reason`: `"forfeit"`(직접 나감) 또는 `"disconnect"`(연결 끊김 기권), 정상 종료면 `null`
 
 1대1 전용: `names{you,opp}`, `oppConnected`, `oppSecretSet`, `oppSolvedFirst`,
 `theirs[]`(상대 공격), `rematchOpp`. `result.oppSecret`은 phase가 `over`가 된 뒤에만 채워진다.
@@ -191,6 +200,10 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 - 클라이언트는 끊김 감지 시 1.5초 후 재접속하고, 핑/퐁 워치독으로 반쯤 끊긴 소켓도 복구한다.
 - 재접속 직후 첫 state는 애니메이션 없이 동기화만 한다.
 - 4인전에서 탈락자가 끊겨도 경기 타이머는 멈추지 않는다. 진행 중인 생존자가 끊기면 멈춘다.
+- 서버는 연결이 끊긴 플레이어를 15초 동안 유예한다. 유예가 끝나면 진행 중인 경기는 기권,
+  대기/비밀 선택 중이면 좌석을 비우고 대기방으로 돌아간다.
+- 프론트는 상대의 유예 남은 시간을 `n초 후 기권` 배너로 보여주고, 내 연결이 끊기면
+  자동 재접속 배너와 `나가기` 버튼을 보여준다.
 
 ## 테스트
 
@@ -199,9 +212,10 @@ cd worker
 npm test
 ```
 
-`node:test` 기반 39개 테스트가 1대1/4인 판정, 지목과 즉시 탈락, 최후 생존자,
+`node:test` 기반 44개 테스트가 1대1/4인 판정, 지목과 즉시 탈락, 최후 생존자,
 마지막 기회/무승부, 재대결 초기화, 시점별 state, 상대 비밀 비노출,
-비밀 선택/턴 60초 타이머와 락 유지 자동 투구, 4인실 정원 초과를 검사한다.
+비밀 선택/턴 60초 타이머와 락 유지 자동 투구, 4인실 정원 초과,
+나가기/끊김 기권과 재접속 유예 취소를 검사한다.
 
 ## 참고
 

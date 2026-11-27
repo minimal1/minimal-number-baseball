@@ -59,6 +59,25 @@ test('Presence prunes stale sessions from the online count', async () => {
   assert.equal((await res.json()).online, 1);
 });
 
+test('Presence pushes online count updates to live subscribers', async () => {
+  const presence = new Presence({ storage: fakeStorage() });
+  const sent = [];
+  const subscriber = { send: (raw) => sent.push(JSON.parse(raw)) };
+  presence.subs.add(subscriber);
+
+  await presence.fetch(presenceRequest('/sync', {
+    method: 'POST',
+    body: JSON.stringify({ room: 'ABCD', pids: ['player_a', 'player_b'] }),
+  }));
+  assert.deepEqual(sent.at(-1), { t: 'online', n: 2 });
+
+  await presence.fetch(presenceRequest('/sync', {
+    method: 'POST',
+    body: JSON.stringify({ room: 'ABCD', pids: ['player_a'] }),
+  }));
+  assert.deepEqual(sent.at(-1), { t: 'online', n: 1 });
+});
+
 test('Room syncs only connected, present players to global presence', async () => {
   const calls = [];
   const waits = [];

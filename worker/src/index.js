@@ -63,6 +63,15 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/stats') return handleStats(req, env);
+    if (url.pathname === '/presence') {
+      const allowed = allowedOrigins(env);
+      if (allowed.length && !allowed.includes(req.headers.get('Origin'))) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      if (!env.PRESENCE) return new Response('Not Found', { status: 404 });
+      const presence = env.PRESENCE.get(env.PRESENCE.idFromName('global'));
+      return presence.fetch(req);
+    }
     if (url.pathname !== '/ws') return new Response('Not Found', { status: 404 });
 
     const allowed = allowedOrigins(env);
@@ -733,6 +742,8 @@ export class Presence {
   constructor(state) {
     this.state = state;
     this.sessions = null;
+    this.subs = new Set();
+    this.watchTimer = null;
   }
 
   async load() {
@@ -760,9 +771,73 @@ export class Presence {
     await this.state.storage.put('sessions', [...this.sessions.entries()]);
   }
 
+  sendOnline(ws) {
+    const n = this.sessions ? this.sessions.size : 0;
+    try {
+      ws.send(JSON.stringify({ t: 'online', n }));
+    } catch {
+      this.subs.delete(ws);
+    }
+  }
+
+  broadcast() {
+    if (!this.sessions) return;
+    const payload = JSON.stringify({ t: 'online', n: this.sessions.size });
+    for (const ws of [...this.subs]) {
+      try {
+        ws.send(payload);
+      } catch {
+        this.subs.delete(ws);
+      }
+    }
+  }
+
+  startWatch() {
+    if (this.watchTimer || !this.subs.size) return;
+    this.watchTimer = setInterval(() => {
+      if (!this.subs.size) {
+        this.stopWatch();
+        return;
+      }
+      if (this.prune(Date.now())) {
+        this.save().catch(() => {});
+        this.broadcast();
+      }
+    }, 30_000);
+  }
+
+  stopWatch() {
+    if (this.watchTimer) {
+      clearInterval(this.watchTimer);
+      this.watchTimer = null;
+    }
+  }
+
   async fetch(req) {
     const url = new URL(req.url);
     await this.load();
+
+    if (req.headers.get('Upgrade') === 'websocket') {
+      if (url.pathname !== '/presence') return new Response('Not Found', { status: 404 });
+      if (typeof WebSocketPair === 'undefined') {
+        return new Response('WebSocket Unavailable', { status: 500 });
+      }
+      if (this.prune(Date.now())) await this.save();
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      server.accept();
+      this.subs.add(server);
+      const drop = () => {
+        this.subs.delete(server);
+        if (!this.subs.size) this.stopWatch();
+      };
+      server.addEventListener('close', drop);
+      server.addEventListener('error', drop);
+      this.sendOnline(server);
+      this.startWatch();
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
     const now = Date.now();
     let changed = this.prune(now);
 
@@ -797,6 +872,7 @@ export class Presence {
       return new Response('Not Found', { status: 404 });
     }
 
+    this.broadcast();
     return new Response(JSON.stringify({ online: this.sessions.size }), {
       headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
     });

@@ -1365,6 +1365,7 @@ let suppressClickUntil = 0;
 let loaderOpen = false, loaderTimer = null;
 let oppGraceDeadline = 0, oppGraceName = "";
 let onlineCount = null, onlineTimer = null;
+let presenceWs = null, presenceTimer = null;
 let onlineSig = "";
 
 function el(tag, cls, txt) {
@@ -1384,6 +1385,12 @@ function statsUrl() {
   const base = IS_LOCAL ? "http://" + location.hostname + ":8787" : HTTP_WORKER;
   return base ? base.replace(/\/$/, "") + "/stats" : null;
 }
+function presenceUrl() {
+  if (DEMO) return null;
+  if (IS_LOCAL) return "ws://" + location.hostname + ":8787/presence";
+  if (!WORKER_URL) return null;
+  return WORKER_URL.replace(/\/$/, "") + "/presence";
+}
 function updateOnlineUI() {
   const label = onlineCount == null ? "-" : String(onlineCount);
   els.lobbyOnline.textContent = label;
@@ -1393,6 +1400,11 @@ function updateOnlineUI() {
     els.onlineBadge.classList.remove("hidden");
     els.headerOnline.textContent = label;
   }
+}
+function setOnline(n) {
+  if (typeof n !== "number" || !Number.isFinite(n)) return;
+  onlineCount = Math.max(0, Math.floor(n));
+  updateOnlineUI();
 }
 async function refreshOnline() {
   const url = statsUrl();
@@ -1407,19 +1419,64 @@ async function refreshOnline() {
     const res = await fetch(url, { cache: "no-store", signal: ctl.signal });
     if (!res.ok) return;
     const data = await res.json();
-    if (typeof data.online === "number" && Number.isFinite(data.online)) {
-      onlineCount = Math.max(0, Math.floor(data.online));
-      updateOnlineUI();
-    }
+    setOnline(data.online);
   } catch (_) {
   } finally {
     clearTimeout(timer);
   }
 }
-function startOnlinePolling() {
+function schedulePresenceRetry() {
+  if (DEMO) return;
+  clearTimeout(presenceTimer);
+  presenceTimer = setTimeout(connectPresence, 1500);
+}
+function connectPresence() {
+  if (DEMO) {
+    onlineCount = null;
+    updateOnlineUI();
+    return;
+  }
+  const url = presenceUrl();
+  if (!url) return;
+  clearTimeout(presenceTimer);
+  if (presenceWs && (presenceWs.readyState === 0 || presenceWs.readyState === 1)) return;
+  let sock;
+  try {
+    sock = new WebSocket(url);
+  } catch (_) {
+    schedulePresenceRetry();
+    return;
+  }
+  presenceWs = sock;
+  sock.onopen = () => {
+    refreshOnline();
+  };
+  sock.onmessage = (e) => {
+    let m;
+    try { m = JSON.parse(e.data); } catch (_) { return; }
+    if (m && m.t === "online") setOnline(m.n);
+  };
+  sock.onclose = () => {
+    if (presenceWs !== sock) return;
+    presenceWs = null;
+    schedulePresenceRetry();
+  };
+  sock.onerror = () => {};
+}
+function wakePresence() {
+  if (DEMO) return;
+  if (!presenceWs || presenceWs.readyState > 1) {
+    clearTimeout(presenceTimer);
+    connectPresence();
+  } else {
+    refreshOnline();
+  }
+}
+function startOnlineUpdates() {
   refreshOnline();
+  connectPresence();
   clearInterval(onlineTimer);
-  onlineTimer = setInterval(refreshOnline, 15000);
+  onlineTimer = setInterval(refreshOnline, 60000);
 }
 function syncURL() {
   const u = new URL(location.href);
@@ -1954,7 +2011,7 @@ function renderConn() {
   updateNetBanner();
 }
 addEventListener("online", () => {
-  refreshOnline();
+  wakePresence();
   if (!inRoom) return;
   if (connState !== "on") {
     clearTimeout(wsTimer);
@@ -1963,7 +2020,7 @@ addEventListener("online", () => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
-  refreshOnline();
+  wakePresence();
   if (!inRoom) return;
   if (connState !== "on") {
     clearTimeout(wsTimer);
@@ -4013,7 +4070,7 @@ els.digits.textContent = capacity > 2 ? capacity + "인·" + digits + "자" : di
 els.room.textContent = room || "----";
 els.waitCode.textContent = room || "-----";
 renderLobby();
-startOnlinePolling();
+startOnlineUpdates();
 if (DEMO) toast("데모 모드 — CPU와 대전", "");
 </script>
 </body>

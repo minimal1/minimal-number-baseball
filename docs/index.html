@@ -490,6 +490,42 @@ button{font-family:inherit}
 .ovcards .card .rank{font-size:clamp(17px,6vw,23px)}
 .tcard{position:relative;flex:0 0 auto}
 .ovlines{display:flex;flex-direction:column;align-items:center;gap:10px;min-height:64px}
+.preDock{
+  width:min(100%,286px);margin-top:2px;padding:8px 9px 9px;
+  display:flex;flex-direction:column;align-items:center;gap:6px;
+  border:2px solid rgba(65,166,246,.42);border-radius:12px;
+  background:rgba(16,19,31,.94);
+  box-shadow:0 4px 0 rgba(0,0,0,.45),inset 0 0 0 2px rgba(244,244,244,.05);
+}
+.preHead{display:flex;align-items:center;width:100%;gap:6px}
+.preHead b{font-size:11px;color:var(--cyan);letter-spacing:.4px}
+.preHead span{margin-left:auto;font-size:9px;color:var(--dim)}
+.preSlots{display:flex;gap:6px;justify-content:center}
+.preSlot{
+  width:34px;height:44px;padding:0;font-family:'Press Start 2P';font-size:12px;
+  color:var(--dim);background:rgba(0,0,0,.26);border:2px dashed var(--dim);
+  border-radius:7px;cursor:pointer;
+}
+.preSlot.on{
+  color:var(--c,#333);border-style:solid;border-color:var(--dark);
+  background:linear-gradient(180deg,#fcf4dd,#ecdfc0);
+  box-shadow:0 3px 0 rgba(0,0,0,.45);
+}
+.preSlot:active{transform:scale(.94)}
+.preHand{display:grid;grid-template-columns:repeat(5,34px);gap:5px 6px;justify-content:center}
+.preHand .card{
+  width:34px;height:44px;aspect-ratio:auto;margin:0;
+  border-width:2px;border-radius:6px;box-shadow:0 3px 0 rgba(0,0,0,.5);
+  cursor:pointer;
+}
+.preHand .card .rank{font-size:13px}
+.preHand .card .pip{display:none}
+.preHand .card.sel{
+  transform:translateY(-3px);
+  box-shadow:0 0 0 2px var(--gold),0 3px 0 rgba(0,0,0,.5);
+}
+.preHand .card:active{transform:translateY(-1px) scale(.94)}
+.preHint{font-size:9px;color:var(--dim);line-height:1.4;text-align:center}
 .bigtxt{
   font-family:'Press Start 2P','Galmuri11',monospace;font-size:clamp(24px,8vw,34px);
   text-shadow:3px 3px 0 var(--dark);
@@ -994,7 +1030,7 @@ let turnDeadline = 0, locksDirty = false;
 let mySeat = null, dashOpen = false;
 let wsGen = 0, pingTimer = null, lastPong = 0;
 let pendingOpt = null, resultDeferred = false;
-let timePending = false, timeDesired = null, timeTimer = null;
+let timePending = false, timeDesired = null, timeTimer = null, preDock = null;
 let loaderOpen = false, loaderTimer = null;
 let oppGraceDeadline = 0, oppGraceName = "";
 
@@ -1741,6 +1777,89 @@ function syncSel() {
   els.submit.disabled = !(sel.length === digits && sel.every((v) => v !== null) && !locked) || needTarget;
   els.submit.textContent = S.phase === "setup" ? "결정!" : "PITCH!";
   els.submit.classList.toggle("pitch", S.phase !== "setup");
+  syncPreDock();
+}
+function preSelectable(st) {
+  if (!st || st.phase !== "playing") return false;
+  if ((st.capacity || 2) > 2) {
+    const me = (st.players || []).find((p) => p.isMe);
+    if (!me || !me.alive) return false;
+  }
+  return true;
+}
+function syncPreDock() {
+  if (!preDock) return;
+  const hand = preDock.querySelector(".preHand");
+  if (hand) {
+    for (const c of hand.children) {
+      const i = sel.indexOf(Number(c.dataset.d));
+      c.classList.toggle("sel", i >= 0);
+      c.classList.toggle("pinnedCard", i >= 0 && pins.has(i));
+    }
+  }
+  const slots = preDock.querySelector(".preSlots");
+  if (!slots) return;
+  slots.innerHTML = "";
+  for (let i = 0; i < digits; i++) {
+    const v = sel[i];
+    const b = el("button", "preSlot" + (v == null ? "" : " on"), v == null ? "" : String(v));
+    b.type = "button";
+    if (v == null) {
+      b.disabled = true;
+    } else {
+      b.style.setProperty("--c", COLORS[v]);
+      b.title = "탭하여 이 자리 비우기";
+      b.setAttribute("aria-label", (i + 1) + "번째 자리 비우기");
+      b.addEventListener("click", () => clearSlot(i, true));
+    }
+    slots.append(b);
+  }
+}
+function prePick(d, ev) {
+  if (!S || S.phase !== "playing") return;
+  const i = sel.indexOf(d);
+  if (i >= 0) {
+    clearSlot(i, true);
+    return;
+  }
+  const slot = sel.indexOf(null);
+  if (slot < 0) {
+    sfx.err();
+    if (ev) shake(ev.currentTarget);
+    return;
+  }
+  sel[slot] = d;
+  sfx.pick();
+  vibrate(14);
+  if (ev) {
+    const r = ev.currentTarget.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    burst(x, y, { n: 8, colors: [COLORS[d], "#f4f4f4", "#ffcd75"], spd: 3 });
+    popText(x, y - 5, "쾅!", COLORS[d]);
+  }
+  syncSel();
+}
+function buildPreDock() {
+  const dock = el("div", "preDock");
+  dock.addEventListener("pointerdown", (e) => e.stopPropagation());
+  const head = el("div", "preHead");
+  head.append(el("b", null, "다음 공격 미리 고르기"));
+  head.append(el("span", null, "상대 연출 중"));
+  const slots = el("div", "preSlots");
+  const hand = el("div", "preHand");
+  for (let d = 0; d < 10; d++) {
+    const c = miniCard(d);
+    c.dataset.d = String(d);
+    c.setAttribute("role", "button");
+    c.setAttribute("aria-label", d + " 카드 미리 선택");
+    c.addEventListener("click", (e) => prePick(d, e));
+    hand.append(c);
+  }
+  dock.append(head, slots, hand);
+  dock.append(el("div", "preHint", "연출이 끝나면 이어서 PITCH!"));
+  preDock = dock;
+  syncPreDock();
+  return dock;
 }
 function locksPayload() {
   const out = Array.from({ length: digits }, () => null);
@@ -2191,6 +2310,7 @@ function ovHide() {
   ov.classList.remove("on", "opp");
   ov.querySelectorAll(".incBanner,.incSweep").forEach((e) => e.remove());
   ovInner.innerHTML = "";
+  preDock = null;
   skipping = false;
   skipFn = null;
 }
@@ -2333,6 +2453,7 @@ async function ovGuess(g, who, st, meta) {
   ovInner.append(wrap);
   const lines = el("div", "ovlines");
   ovInner.append(lines);
+  if (who === "opp" && preSelectable(st)) ovInner.append(buildPreDock());
   cards.forEach((tc, i) => {
     tc.style.transform = "translateY(-280px) rotate(" + (i % 2 ? 12 : -12) + "deg)";
     tc.style.opacity = "0";

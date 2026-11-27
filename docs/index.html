@@ -2066,7 +2066,7 @@ function onError(code) {
   const msgs = {
     full: "방이 가득 찼어요! 새 방으로 이동",
     invalid: "잘못된 요청이에요",
-    not_your_turn: "아직 네 차례가 아니야!",
+    not_your_turn: "아직 내 차례가 아니야!",
     phase: "지금은 할 수 없어",
     already: "이미 눌렀어!",
     not_host: "방장만 게임을 시작할 수 있어요"
@@ -2770,7 +2770,7 @@ function render() {
     "게임 종료";
   els.youStatus.textContent =
     S.phase === "setup" ? (S.mySecret ? "비밀 완료" : "고르는 중") :
-    S.phase === "playing" ? (S.myTurn ? "네 차례!" : "대기 중") :
+    S.phase === "playing" ? (S.myTurn ? "내 차례!" : "대기 중") :
     S.phase === "over" ? "게임 종료" : "대기 중";
   const b = els.banner;
   const meP = capacity > 2 ? playerAt(mySeat) : null;
@@ -2790,7 +2790,7 @@ function render() {
       b.className = "me";
       els.bannerText.textContent = targetP
         ? shortName(targetP.name, 7) + "를 공격! 카드를 골라라"
-        : "네 차례 — 공격할 상대를 지목하라!";
+        : "내 차례 — 공격할 상대를 지목하라!";
     } else {
       const turnP = playerAt(S.turnSeat);
       const targetP = S.target == null ? null : playerAt(S.target);
@@ -2805,7 +2805,7 @@ function render() {
   } else if (S.phase === "playing") {
     const oppOnLast = !S.myTurn && !S.oppSolvedFirst && S.mine.length > 0 && S.mine[S.mine.length - 1].s === S.digits;
     if (S.myTurn && S.oppSolvedFirst) { b.className = "last"; els.bannerText.textContent = "마지막 기회 — 맞혀라!"; }
-    else if (S.myTurn) { b.className = "me"; els.bannerText.textContent = "네 차례 — 카드를 골라라!"; }
+    else if (S.myTurn) { b.className = "me"; els.bannerText.textContent = "내 차례 — 카드를 골라라!"; }
     else if (S.oppSolvedFirst) { b.className = "me"; els.bannerText.textContent = "마지막 기회를 노려라!"; }
     else if (oppOnLast) { b.className = "last"; els.bannerText.textContent = "상대의 마지막 기회..."; }
     else { b.className = "opp"; els.bannerText.textContent = S.names.opp ? (S.oppConnected ? "상대가 고민 중..." : "상대 연결 대기 중...") : ""; }

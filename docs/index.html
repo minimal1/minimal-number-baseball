@@ -1022,11 +1022,26 @@ function shake(elm) {
   void elm.offsetWidth;
   elm.classList.add("shake");
 }
-function vibrate(pattern) {
+const vibrateApi = (() => {
   try {
-    if (navigator.vibrate) navigator.vibrate(pattern);
-  } catch (_) {}
+    const fn = navigator.vibrate || navigator.mozVibrate || navigator.webkitVibrate;
+    return typeof fn === "function" ? fn.bind(navigator) : null;
+  } catch (_) {
+    return null;
+  }
+})();
+function vibrate(pattern) {
+  if (!vibrateApi) return false;
+  try {
+    return vibrateApi(pattern) !== false;
+  } catch (_) {
+    return false;
+  }
 }
+document.addEventListener("pointerdown", () => {
+  if (!vibrateApi) return;
+  try { vibrateApi(0); } catch (_) {}
+}, { once: true, capture: true });
 function flash() {
   flashEl.classList.remove("on");
   void flashEl.offsetWidth;

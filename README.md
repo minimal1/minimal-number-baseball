@@ -131,9 +131,10 @@ ALLOWED_ORIGIN = "https://minimal1.github.io,https://<custom-domain>"
 const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 ```
 
-2. 변경 사항을 `main` 브랜치에 push한다.
-3. 저장소 Settings → Pages → Build and deployment → Source를 **GitHub Actions**로 한 번만 설정한다.
+2. 저장소 Settings → Pages → Build and deployment → Source를 **GitHub Actions**로 한 번만 설정한다.
+3. 변경 사항을 `main` 브랜치에 push한다.
    `.github/workflows/deploy-pages.yml`이 `docs/`를 Pages 아티팩트로 배포한다.
+   Pages 설정 전에 push했다면 설정 후 Actions에서 `Deploy Pages`를 다시 실행한다.
 4. `https://minimal1.github.io/minimal-number-baseball/`에 접속해 방 코드가 담긴 URL을 친구에게 보낸다.
    4인 방은 `?p=4`가 붙은 URL을 공유한다.
 

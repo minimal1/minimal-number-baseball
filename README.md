@@ -1,6 +1,6 @@
 # 숫자야구
 
-친구와 원격으로 즐기는 숫자야구. 1대1 대전과 4인 생존전을 지원한다.
+친구와 원격으로 즐기는 숫자야구. 1대1 대전과 3·4인 생존전을 지원한다.
 프론트는 GitHub Pages에 올리는 단일 HTML 파일이고, 방 관리·턴 진행·판정은
 Cloudflare Workers(Durable Objects + WebSocket)가 전담한다.
 UI와 연출은 픽셀 카드, 도트 패널, 카드 쾅/결과 텍스트/찢기/색종이 연출,
@@ -12,8 +12,11 @@ WebAudio 합성음으로 만들었다.
 - 가운데 `공격 이력` 패널 하나에 모든 공격을 모아 보여준다. 첫 탭은 `전체`,
   이어서 플레이어별 탭이 있고, 각 플레이어 탭은 그 플레이어가 받은 공격만 최신순으로 보여준다.
   각 행에는 `공격자 → 대상`, 숫자 카드, `OUT`/`nS`/`nB`, 자동 투구·K.O. 여부가 나온다.
-- 로비와 게임 상단에 현재 게임 중인 접속자 수를 보여준다.
-  서버의 Presence Durable Object가 방마다 연결된 플레이어를 집계한다.
+- 로비와 게임 상단에 현재 게임 중인 접속자 수를 실시간으로 보여준다.
+  서버의 Presence Durable Object가 방마다 연결된 플레이어를 집계하고,
+  `/presence` WebSocket으로 접속자 수가 바뀔 때마다 모든 화면에 밀어준다.
+- 방을 만든 첫 플레이어가 방장이다. `게임 시작`은 방장만 누를 수 있고,
+  방장이 나가면 남은 플레이어 중 가장 앞 좌석이 방장을 이어받는다.
 - 공격 제출은 `PITCH!`. 상대의 공격은 `INCOMING!` 경고와 피격 연출로 구분한다.
 - 추측 슬롯 위의 자물쇠를 누르면 그 숫자를 고정해 다음 투구에도 같은 자리에 남길 수 있다.
 - 대기방에서 비밀 선택 시간과 공격 시간을 각각 1~5분으로 정할 수 있다. 기본은 1분이다.
@@ -21,7 +24,7 @@ WebAudio 합성음으로 만들었다.
   시간을 넘기면 고정한 자리는 유지한 채 나머지 칸만 랜덤으로 채운 자동 PITCH가 나간다.
 - 상대 공격 연출 중에도 메인 화면에서 다음 공격 카드를 미리 고를 수 있다.
 - 공격 이력은 패널 안에서만 스크롤되고, 2인은 `전체 / 나 / 상대`,
-  4인은 `전체 / P1 / P2 / P3 / P4` 탭으로 나뉜다.
+  3·4인은 `전체 / P1 / P2 / P3 / P4` 탭으로 나뉜다.
 - 화면 전체는 뷰포트 높이에 고정되고, 대기방과 공격 이력만 각자 내부에서 스크롤된다.
 - 방을 나가면 즉시 기권 처리되고, 연결이 끊기면 15초 유예 후 기권 처리된다.
   유예 안에 같은 pid로 돌아오면 타이머와 판이 그대로 재개된다.
@@ -67,15 +70,17 @@ baseball/
 - 한 판 더(rematch)는 양쪽이 모두 눌러야 새 판이 시작된다.
 - 한 플레이어가 나가거나 15초 넘게 연결이 끊기면 남은 플레이어가 승리한다.
 
-### 4인 생존전 (`p=4`)
+### 3·4인 생존전 (`p=3|4`)
 
-- 방에 4명이 모두 입장하고 연결되면 `게임 시작` 버튼으로 시작한다. 첫 공격자는 랜덤이다.
+- 방에 정원(3명 또는 4명)이 모두 입장하고 연결되면 방장이 `게임 시작`을 눌러 시작한다.
+  첫 공격자는 랜덤이다.
 - 자기 차례에 살아 있는 상대 1명을 로스터에서 지목한 뒤 카드를 골라 PITCH한다.
 - 정확히 맞히면 대상이 즉시 탈락한다. 남은 도전자가 1명이 되면 그 플레이어가 우승한다.
+- 3인전도 같은 규칙이다. 두 명을 탈락시키면 마지막 생존자가 우승한다.
 - 명중하지 못해도 공격 차례는 다음 생존자에게 넘어가고, 지목은 매 턴 새로 한다.
-- 4인전에는 마지막 기회 규칙이 없다. 생존자가 1명 남는 순간 게임이 끝난다.
+- 3·4인전에는 마지막 기회 규칙이 없다. 생존자가 1명 남는 순간 게임이 끝난다.
 - 탈락한 플레이어는 관전 모드로 전환되어 남은 경기와 공격 이력을 볼 수 있다.
-- 한 판 더는 탈락한 플레이어를 포함해 4명 모두 눌러야 시작된다.
+- 한 판 더는 탈락한 플레이어를 포함해 참가한 전원이 눌러야 시작된다.
 - 나가거나 15초 넘게 연결이 끊긴 플레이어는 탈락 처리된다.
 - 가운데 `공격 이력`의 `전체` 탭은 모든 플레이어의 공격·명중·K.O.·자동 투구를,
   플레이어 탭은 그 플레이어가 받은 공격만 최신순으로 보여준다.
@@ -101,8 +106,8 @@ python3 -m http.server 8000
 
 - 1대1: 첫 탭에서 `http://localhost:8000/` 을 열고 닉네임을 입력한 뒤 `방 만들기`를 누른다.
   나머지 탭에서는 `게임 참가`를 눌러 방 코드를 입력한다.
-- 4인: 첫 탭을 `http://localhost:8000/?p=4` 로 열어 방을 만들거나,
-  대기방에서 `4인`을 눌러 새 4인 방을 만든 뒤 코드를 공유한다.
+- 3인·4인: 첫 탭을 `http://localhost:8000/?p=3` 또는 `?p=4` 로 열어 방을 만들거나,
+  대기방에서 `3인`/`4인`을 눌러 새 방을 만든 뒤 코드를 공유한다.
 - `localhost`/`127.0.0.1`에서는 방에 들어갈 때 자동으로 `ws://<host>:8787` 에 접속한다.
 - pid가 sessionStorage에 저장되므로 탭마다 다른 플레이어로 인식된다.
 
@@ -112,7 +117,7 @@ python3 -m http.server 8000
 ## 데모 모드
 
 - `?demo=1` 로 열면 로비에서 방을 만들었을 때 서버 없이 1대1 CPU와 대전하며 UI/연출을 확인할 수 있다.
-- `?demo=1&p=4` 는 나 1명 + CPU 3명으로 4인 생존전을 체험한다.
+- `?demo=1&p=3`·`?demo=1&p=4` 는 나 1명 + CPU 2~3명으로 생존전을 체험한다.
 - `WORKER_URL`이 비어 있고 localhost가 아닌 경우에도 자동으로 데모 모드로 동작한다.
 - 데모에서도 비밀 선택/턴 1분 타이머와 락을 유지하는 자동 PITCH가 동작한다.
 
@@ -148,6 +153,7 @@ ALLOWED_ORIGIN = "https://minimal1.github.io,https://<custom-domain>"
 배포가 끝나면 Cloudflare가 출력하는 `https://number-baseball.<계정-서브도메인>.workers.dev`
 주소를 확인한다. 이 주소의 `https://`를 `wss://`로 바꾼 값이 프론트의 `WORKER_URL`이다.
 `https://<worker>/stats`가 `{"online":N}`을 돌려주면 접속자 집계도 정상이다.
+프론트는 같은 Worker의 `wss://<worker>/presence`에 붙어 접속자 수를 실시간으로 받는다.
 
 ### GitHub Pages
 
@@ -176,31 +182,33 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 
 ## 메시지 프로토콜
 
-접속: `wss://.../ws?room=CODE&d=4&p=4`
+접속: `wss://.../ws?room=CODE&d=4&p=2|3|4`
 접속자 수: `GET https://.../stats` → `{ "online": N }`
+접속자 수 실시간: `wss://.../presence` → `{ "t": "online", "n": N }`
 
 | 방향 | 메시지 |
 | --- | --- |
 | C→S | `{t:"join",pid,name}` |
-| C→S | `{t:"start"}` — 대기방의 모든 좌석이 연결됐을 때 게임 시작 |
+| C→S | `{t:"start"}` — 방장만, 대기방의 모든 좌석이 연결됐을 때 게임 시작 |
 | C→S | `{t:"secret",num}` |
-| C→S | `{t:"target",target}` — 4인전에서 공격할 좌석(0~3) |
-| C→S | `{t:"guess",num,target?,locks?}` — 4인전은 `target` 필수, `locks`는 선택 |
+| C→S | `{t:"target",target}` — 3·4인전에서 공격할 좌석 |
+| C→S | `{t:"guess",num,target?,locks?}` — 3·4인전은 `target` 필수, `locks`는 선택 |
 | C→S | `{t:"locks",locks}` — 슬롯별 `null` 또는 숫자 문자열 |
 | C→S | `{t:"settings",setupMin,turnMin}` — 대기방에서 비밀/공격 시간을 1~5분으로 설정 |
 | C→S | `{t:"rematch"}` |
 | C→S | `{t:"leave"}` — 방에서 나가고 진행 중이면 기권 |
 | C→S | `{t:"ping"}` |
 | S→C | `{t:"state",...}` (플레이어별 시점) |
-| S→C | `{t:"error",code}` — `full`, `invalid`, `not_your_turn`, `phase`, `already` |
+| S→C | `{t:"error",code}` — `full`, `invalid`, `not_your_turn`, `phase`, `already`, `not_host` |
 | S→C | `{t:"pong"}` |
 
-`state` 공통 필드: `phase`, `digits`, `capacity`, `setupMin`, `turnMin`, `mySecret`, `myTurn`, `iAmFirst`,
+`state` 공통 필드: `phase`, `digits`, `capacity`, `isHost`, `setupMin`, `turnMin`, `mySecret`, `myTurn`, `iAmFirst`,
 `mine[]`, `feed[]`, `players[]`, `target`, `turnSeat`, `winnerSeat`,
 `rematchYou`, `myRematch`, `rematchCount`, `result{winner,oppSecret,reason,leftSeat,leftName}`,
 `turnLeftMs` (setup/playing 남은 ms, 연결 끊김/비진행 시 `null`).
 
-- `players[]`: `{seat,name,connected,alive,left,secretSet,isMe,isTurn,rematch,graceLeftMs}`
+- `players[]`: `{seat,name,connected,alive,left,secretSet,isMe,isHost,isTurn,rematch,graceLeftMs}`
+- `isHost`: 게임 시작 권한이 있는 방장 여부. 방장이 나가면 남은 플레이어에게 자동 이양된다.
 - `setupMin`/`turnMin`: 대기방에서 정한 비밀 선택/공격 제한 시간(분, 1~5)
 - `feed[]`: `{by,target,num,s,b,auto?,ko?}` — 좌석 기준 시간순 공격 이력
 - `target`: 현재 차례 플레이어가 지목한 좌석. 아직 없으면 `null`
@@ -211,23 +219,24 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 1대1 전용: `names{you,opp}`, `oppConnected`, `oppSecretSet`, `oppSolvedFirst`,
 `theirs[]`(상대 공격), `rematchOpp`. `result.oppSecret`은 phase가 `over`가 된 뒤에만 채워진다.
 
-4인 전용 의미: `names.opp`는 `null`, `oppConnected`/`oppSecretSet`은 `false`,
+3·4인 전용 의미: `names.opp`는 `null`, `oppConnected`/`oppSecretSet`은 `false`,
 `theirs[]`는 나를 대상으로 한 공격, `result.oppSecret`은 항상 `null`.
-상대의 비밀 숫자는 4인전에서 공개하지 않으며, 우승자 좌석만 `winnerSeat`로 공개한다.
+상대의 비밀 숫자는 3·4인전에서 공개하지 않으며, 우승자 좌석만 `winnerSeat`로 공개한다.
 
 서버는 phase가 `over`가 되기 전에는 어떤 상대의 비밀 숫자도 메시지에 담지 않는다.
-메시지는 최대 300자, 이름은 12자로 제한한다. 5번째 접속자는 `full`을 받고 연결이 닫힌다.
+메시지는 최대 300자, 이름은 12자로 제한한다. 정원을 넘는 접속자는 `full`을 받고 연결이 닫힌다.
 
 `/stats`는 `Origin`이 `ALLOWED_ORIGIN`에 포함될 때만 CORS 응답을 주고,
 `Presence` Durable Object가 방별로 연결된 플레이어를 집계해 `online`을 돌려준다.
-프론트는 로비와 게임 상단에서 이 값을 15초마다 갱신한다.
+프론트는 `/presence` WebSocket으로 접속자 수가 바뀔 때마다 즉시 갱신하고,
+`/stats`는 첫 로딩과 60초 주기의 안전한 폴백으로만 쓴다.
 
 ## 재접속
 
 - 같은 `pid`로 다시 `join`하면 기존 연결을 교체하고 좌석·비밀·기록을 유지한다.
 - 클라이언트는 끊김 감지 시 1.5초 후 재접속하고, 핑/퐁 워치독으로 반쯤 끊긴 소켓도 복구한다.
 - 재접속 직후 첫 state는 애니메이션 없이 동기화만 한다.
-- 4인전에서 탈락자가 끊겨도 경기 타이머는 멈추지 않는다. 진행 중인 생존자가 끊기면 멈춘다.
+- 3·4인전에서 탈락자가 끊겨도 경기 타이머는 멈추지 않는다. 진행 중인 생존자가 끊기면 멈춘다.
 - 서버는 연결이 끊긴 플레이어를 15초 동안 유예한다. 유예가 끝나면 진행 중인 경기는 기권,
   대기/비밀 선택 중이면 좌석을 비우고 대기방으로 돌아간다.
 - 프론트는 상대의 유예 남은 시간을 `n초 후 기권` 배너로 보여주고, 내 연결이 끊기면
@@ -240,10 +249,10 @@ cd worker
 npm test
 ```
 
-`node:test` 기반 56개 테스트가 1대1/4인 판정, 시작 버튼, 지목과 즉시 탈락, 최후 생존자,
+`node:test` 기반 62개 테스트가 1대1/3·4인 판정, 방장 시작, 지목과 즉시 탈락, 최후 생존자,
 마지막 기회/무승부, 재대결 초기화, 시점별 state, 상대 비밀 비노출,
-1~5분 비밀 선택/턴 타이머와 락 유지 자동 투구, 4인실 정원 초과,
-나가기/끊김 기권과 재접속 유예 취소, Presence 집계·만료·`/stats` CORS를 검사한다.
+1~5분 비밀 선택/턴 타이머와 락 유지 자동 투구, 3인실·4인실 정원 초과,
+나가기/끊김 기권과 재접속 유예 취소, Presence 집계·만료·실시간 push·`/stats` CORS를 검사한다.
 
 ## 참고
 

@@ -83,6 +83,12 @@ export function setTimes(game, setupMin, turnMin) {
   return { ok: true };
 }
 
+export function startSetup(game) {
+  if (game.phase !== 'waiting') return { ok: false, error: 'phase' };
+  game.phase = 'setup';
+  return { ok: true };
+}
+
 export function setSecret(game, seat, num) {
   if (game.phase !== 'setup') return { ok: false, error: 'phase' };
   if (!game.alive[seat]) return { ok: false, error: 'invalid' };

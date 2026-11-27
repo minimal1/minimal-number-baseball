@@ -122,6 +122,8 @@ button{font-family:inherit}
 }
 .timeField select:disabled{opacity:.55;cursor:default}
 .timeHint{font-size:10px;color:var(--dim);margin-top:6px;min-height:13px}
+.startBtn{margin-top:10px;font-size:15px;padding:11px}
+.startHint{font-size:10px;color:var(--dim);margin-top:6px;min-height:13px}
 .vsrow{display:flex;gap:8px;align-items:stretch}
 .vsBadge{
   align-self:center;font-family:'Press Start 2P';font-size:13px;color:var(--red);
@@ -851,6 +853,8 @@ button{font-family:inherit}
       </label>
     </div>
     <div class="timeHint" id="timeHint">친구 입장 전 1~5분 설정</div>
+    <button id="startBtn" class="btn-main startBtn" type="button" disabled>게임 시작</button>
+    <div class="startHint" id="startHint">모두 입장하면 시작할 수 있어요</div>
   </section>
 
   <div class="vsrow" id="vsRow">
@@ -998,6 +1002,7 @@ const els = {
   room: $("roomCode"), copy: $("copyBtn"), digits: $("digitsBadge"), dot: $("connDot"),
   wait: $("waitPanel"), waitCode: $("waitCode"), waitTitle: $("waitTitle"), waitDesc: $("waitDesc"), waitNames: $("waitNames"),
   timeSettings: $("timeSettings"), setupTime: $("setupTime"), turnTime: $("turnTime"), timeHint: $("timeHint"),
+  start: $("startBtn"), startHint: $("startHint"),
   dbtns: [...document.querySelectorAll(".dbtn:not(.pbtn)")],
   pbtns: [...document.querySelectorAll(".pbtn")],
   oppName: $("oppName"), oppStatus: $("oppStatus"), oppDot: $("oppDot"),
@@ -1031,6 +1036,7 @@ let mySeat = null, dashOpen = false;
 let wsGen = 0, pingTimer = null, lastPong = 0;
 let pendingOpt = null, resultDeferred = false;
 let timePending = false, timeDesired = null, timeTimer = null, preDock = null;
+let startPending = false, startTimer = null;
 let loaderOpen = false, loaderTimer = null;
 let oppGraceDeadline = 0, oppGraceName = "";
 
@@ -1464,6 +1470,11 @@ function clearTimeRequest() {
   timePending = false;
   timeDesired = null;
 }
+function clearStartRequest() {
+  if (startTimer) clearTimeout(startTimer);
+  startTimer = null;
+  startPending = false;
+}
 function onError(code) {
   const msgs = {
     full: "방이 가득 찼어요! 새 방으로 이동",
@@ -1474,6 +1485,10 @@ function onError(code) {
   };
   if (timePending) {
     clearTimeRequest();
+    if (S) render();
+  }
+  if (startPending) {
+    clearStartRequest();
     if (S) render();
   }
   toast(msgs[code] || String(code), code === "full" || code === "invalid" ? "err" : "");
@@ -1513,6 +1528,10 @@ function onState(st) {
     } else if (st.setupMin === timeDesired.setupMin && st.turnMin === timeDesired.turnMin) {
       clearTimeRequest();
     }
+  }
+  if (startPending) {
+    const ready = (st.players || []).filter((p) => p.name && p.connected).length;
+    if (st.phase !== "waiting" || ready < st.capacity) clearStartRequest();
   }
   if (st.capacity && st.capacity !== capacity) {
     capacity = st.capacity;
@@ -1573,8 +1592,12 @@ function onState(st) {
       toast("상대가 방을 나갔어요", "err");
     }
     if (prevS.phase === "waiting" && st.phase !== "waiting") {
-      toast(capacity > 2 ? "4명 입장 완료! 비밀 숫자를 정하세요" : "상대가 입장했어요!", "");
+      toast("게임 시작! 비밀 숫자를 정하세요", "");
       sfx.turn();
+    } else if (prevS.phase === "waiting" && st.phase === "waiting") {
+      const before = (prevS.players || []).filter((p) => p.name).length;
+      const now = (st.players || []).filter((p) => p.name).length;
+      if (now > before) toast(now + "/" + capacity + " 입장!", "");
     }
     if (capacity > 2) {
       for (const p of st.players || []) {
@@ -1949,8 +1972,8 @@ function updateTargetRow() {
 function renderWait() {
   els.waitTitle.textContent = capacity > 2 ? "친구와 4인 숫자야구" : "친구와 1대1 숫자야구";
   els.waitDesc.innerHTML = capacity > 2
-    ? "4명이 모이면 자동 시작!<br>링크를 친구에게 보내세요"
-    : "이 링크를 친구에게 보내면<br>바로 대결이 시작됩니다";
+    ? "4명이 모이면 게임 시작!<br>링크를 친구에게 보내세요"
+    : "친구가 입장하면<br>게임 시작을 눌러주세요";
   els.waitNames.innerHTML = "";
   for (let i = 0; i < capacity; i++) {
     const p = (S && S.players || []).find((q) => q.seat === i);
@@ -1959,6 +1982,20 @@ function renderWait() {
     slot.append(el("span", null, p?.name || "대기 중"));
     els.waitNames.append(slot);
   }
+  const joined = (S?.players || []).filter((p) => p.name).length;
+  const online = (S?.players || []).filter((p) => p.name && p.connected).length;
+  const ready = joined >= capacity && online >= capacity && !pendingOpt && !timePending && !startPending;
+  els.start.disabled = !(S && S.phase === "waiting" && ready);
+  els.start.textContent = startPending ? "시작하는 중..." : "게임 시작";
+  els.startHint.textContent = startPending
+    ? "게임을 준비하는 중..."
+    : pendingOpt || timePending
+      ? "방 설정을 적용하는 중..."
+      : online < joined
+        ? "연결을 기다리는 중..."
+        : joined < capacity
+          ? joined + "/" + capacity + "명 입장"
+          : "모두 입장 완료! 시작하세요";
 }
 function renderDash() {
   if (!dashOpen || !S || capacity <= 2) return;
@@ -2647,6 +2684,7 @@ function startOptionChange(kind, value) {
   if (value === current) return;
   pendingOpt = { kind, value };
   clearTimeRequest();
+  clearStartRequest();
   if (kind === "digits") digits = value;
   else capacity = value;
   room = genCode();
@@ -2710,6 +2748,22 @@ function requestTimes() {
 }
 els.setupTime.addEventListener("change", requestTimes);
 els.turnTime.addEventListener("change", requestTimes);
+function requestStart() {
+  if (!S || S.phase !== "waiting" || startPending || els.start.disabled) return;
+  startPending = true;
+  renderWait();
+  send({ t: "start" });
+  sfx.click();
+  vibrate(18);
+  clearTimeout(startTimer);
+  startTimer = setTimeout(() => {
+    if (!startPending) return;
+    clearStartRequest();
+    if (S) render();
+    toast("게임 시작 요청에 응답이 없어요", "err");
+  }, 4000);
+}
+els.start.addEventListener("click", requestStart);
 
 function syncMute() {
   els.mute.textContent = AS.muted ? "♪ OFF" : "♪ ON";
@@ -2750,6 +2804,7 @@ function doLeave() {
   baseline = true;
   pendingOpt = null;
   clearTimeRequest();
+  clearStartRequest();
   resultDeferred = false;
   mySeat = null;
   turnDeadline = 0;
@@ -2884,8 +2939,10 @@ class MockWS {
     this.npcSecret = null;
     this.secretSet = false;
     this.npcSet = false;
+    this.npcJoined = false;
     this.mine = [];
     this.theirs = [];
+    this.feed = [];
     this.first = null;
     this.turn = null;
     this.lastChance = false;
@@ -2960,7 +3017,9 @@ class MockWS {
     const seat = this.turn;
     const g = this.autoNum(seat);
     const r = judgeMock(seat === 0 ? this.npcSecret : this.secret, g);
-    (seat === 0 ? this.mine : this.theirs).push({ num: g, s: r.s, b: r.b, auto: true });
+    const entry = { num: g, s: r.s, b: r.b, auto: true };
+    (seat === 0 ? this.mine : this.theirs).push(entry);
+    this.feed.push({ by: seat, target: 1 - seat, ...entry });
     this.after(seat);
   }
   dispatch(m) {
@@ -2970,16 +3029,23 @@ class MockWS {
       this.emitState();
       this.later(() => {
         if (this.phase !== "waiting") return;
-        this.phase = "setup";
-        this.scheduleTurn();
+        this.npcJoined = true;
         this.emitState();
       }, 2000);
+      return;
+    }
+    if (m.t === "start") {
+      if (this.phase !== "waiting" || !this.npcJoined) return this.err("invalid");
+      this.phase = "setup";
+      this.scheduleTurn();
+      this.emitState();
       this.later(() => {
+        if (this.phase !== "setup") return;
         if (!this.npcSecret) this.npcSecret = randNum(digits);
         this.npcSet = true;
         this.emitState();
         this.tryStart();
-      }, 3600);
+      }, 1400);
       return;
     }
     if (m.t === "secret") {
@@ -3001,7 +3067,9 @@ class MockWS {
       if (!isNumMock(m.num)) return this.err("invalid");
       if (m.locks) this.setLocks(m.locks);
       const r = judgeMock(this.npcSecret, m.num);
-      this.mine.push({ num: m.num, s: r.s, b: r.b });
+      const entry = { num: m.num, s: r.s, b: r.b };
+      this.mine.push(entry);
+      this.feed.push({ by: 0, target: 1, ...entry });
       this.after(0);
       return;
     }
@@ -3028,6 +3096,7 @@ class MockWS {
     this.npcSecret = null;
     this.mine = [];
     this.theirs = [];
+    this.feed = [];
     this.first = null;
     this.turn = null;
     this.lastChance = false;
@@ -3062,7 +3131,9 @@ class MockWS {
       this.npcCount++;
       const g = (this.npcCount > 3 && Math.random() < 0.4) ? this.secret : randNum(digits);
       const r = judgeMock(this.secret, g);
-      this.theirs.push({ num: g, s: r.s, b: r.b });
+      const entry = { num: g, s: r.s, b: r.b };
+      this.theirs.push(entry);
+      this.feed.push({ by: 1, target: 0, ...entry });
       this.after(1);
     }, 1500 + Math.random() * 1300);
   }
@@ -3096,8 +3167,8 @@ class MockWS {
       phase: this.phase,
       digits,
       capacity: 2,
-      names: { you: this.myName || myName, opp: this.phase === "waiting" ? null : "CPU도전자" },
-      oppConnected: this.phase !== "waiting",
+      names: { you: this.myName || myName, opp: this.npcJoined ? "CPU도전자" : null },
+      oppConnected: this.npcJoined,
       mySecret: this.secret,
       oppSecretSet: this.npcSet,
       myTurn: this.phase === "playing" && this.turn === 0,
@@ -3105,13 +3176,13 @@ class MockWS {
       oppSolvedFirst: this.lastChance && this.first !== 0,
       mine: this.mine,
       theirs: this.theirs,
-      feed: [],
+      feed: this.feed,
       target: null,
       turnSeat: this.turn,
       winnerSeat: null,
       players: [
         { seat: 0, name: this.myName || myName, connected: true, alive: true, secretSet: this.secretSet, isMe: true, isTurn: this.phase === "playing" && this.turn === 0, rematch: this.remY },
-        { seat: 1, name: this.phase === "waiting" ? null : "CPU도전자", connected: this.phase !== "waiting", alive: true, secretSet: this.npcSet, isMe: false, isTurn: this.phase === "playing" && this.turn === 1, rematch: this.remO },
+        { seat: 1, name: this.npcJoined ? "CPU도전자" : null, connected: this.npcJoined, alive: true, secretSet: this.npcSet, isMe: false, isTurn: this.phase === "playing" && this.turn === 1, rematch: this.remO },
       ],
       turnLeftMs: (this.phase === "playing" || this.phase === "setup") && this.turnEndsAt
         ? Math.max(0, this.turnEndsAt - Date.now())
@@ -3307,10 +3378,15 @@ class MockWS4 {
       this.later(() => {
         if (this.phase !== "waiting") return;
         this.joined = 4;
-        this.phase = "setup";
-        this.scheduleTurn();
         this.emitState();
       }, 1500);
+      return;
+    }
+    if (m.t === "start") {
+      if (this.phase !== "waiting" || this.joined !== 4) return this.err("invalid");
+      this.phase = "setup";
+      this.scheduleTurn();
+      this.emitState();
       this.later(() => {
         if (this.phase !== "setup") return;
         for (let i = 1; i < 4; i++) {
@@ -3321,7 +3397,7 @@ class MockWS4 {
         }
         this.emitState();
         this.tryStart();
-      }, 2400);
+      }, 1400);
       return;
     }
     if (m.t === "secret") {

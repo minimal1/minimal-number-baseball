@@ -133,7 +133,7 @@ test('Room setup timeout fills missing secrets and starts play', async () => {
   }
 });
 
-test('Room starts the setup clock on second join and pauses it on disconnect', () => {
+test('Room waits for start, then pauses the setup clock on disconnect', () => {
   const room = new Room({}, {});
   try {
     room.digits = 4;
@@ -144,6 +144,11 @@ test('Room starts the setup clock on second join and pauses it on disconnect', (
     room.byWs.set(ws0, 'player0');
 
     room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4);
+    assert.equal(room.game.phase, 'waiting');
+    assert.equal(room.game.turnEndsAt, null);
+    assert.equal(room.turnTimer, null);
+
+    room.onStart(ws1);
     assert.equal(room.game.phase, 'setup');
     assert.ok(room.game.turnEndsAt > Date.now());
     assert.ok(room.turnTimer);
@@ -157,6 +162,27 @@ test('Room starts the setup clock on second join and pauses it on disconnect', (
     const state = ws1.sent.filter((m) => m.t === 'state').at(-1);
     assert.ok(state.turnLeftMs > 58000);
   } finally {
+    room.clearTurnTimer();
+  }
+});
+
+test('Room rejects start until every seat is connected', () => {
+  const room = new Room({}, {});
+  try {
+    const ws0 = fakeWs();
+    const ws1 = fakeWs();
+    room.onJoin(ws0, { pid: 'player0', name: 'A' }, 4, 2);
+    room.onStart(ws0);
+    assert.equal(room.game.phase, 'waiting');
+    assert.ok(ws0.sent.some((m) => m.t === 'error' && m.code === 'invalid'));
+
+    room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4, 2);
+    room.onClose(ws1);
+    room.onStart(ws0);
+    assert.equal(room.game.phase, 'waiting');
+    assert.ok(ws0.sent.filter((m) => m.t === 'error' && m.code === 'invalid').length >= 2);
+  } finally {
+    room.clearDisconnectTimer('player1');
     room.clearTurnTimer();
   }
 });
@@ -180,6 +206,11 @@ test('Room waiting settings apply custom phase times and lock after start', () =
 
     const ws1 = fakeWs();
     room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4, 2);
+    assert.equal(room.game.phase, 'waiting');
+    assert.equal(room.game.setupMs, 180_000);
+    assert.equal(room.game.turnMs, 300_000);
+
+    room.onStart(ws0);
     assert.equal(room.game.phase, 'setup');
     assert.equal(room.game.setupMs, 180_000);
     assert.equal(room.game.turnMs, 300_000);
@@ -224,12 +255,16 @@ test('Room accepts four players and rejects a fifth', () => {
     }
     assert.equal(room.players.size, 4);
     assert.equal(room.game.capacity, 4);
-    assert.equal(room.game.phase, 'setup');
-    assert.ok(room.turnTimer);
+    assert.equal(room.game.phase, 'waiting');
+    assert.equal(room.turnTimer, null);
 
     const state = sockets[0].sent.filter((m) => m.t === 'state').at(-1);
     assert.equal(state.capacity, 4);
     assert.equal(state.players.length, 4);
+
+    room.onStart(sockets[0]);
+    assert.equal(room.game.phase, 'setup');
+    assert.ok(room.turnTimer);
 
     const fifth = fakeWs();
     room.onJoin(fifth, { pid: 'player4', name: 'E' }, 4, 4);

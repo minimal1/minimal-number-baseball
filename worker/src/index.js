@@ -10,6 +10,7 @@ import {
   randomSecret,
   resetForRematch,
   setTimes,
+  startSetup,
   viewFor,
 } from './game.js';
 
@@ -114,6 +115,9 @@ export class Room {
       case 'settings':
         this.onSettings(ws, msg);
         return;
+      case 'start':
+        this.onStart(ws);
+        return;
       case 'leave':
         this.onLeave(ws);
         return;
@@ -181,11 +185,6 @@ export class Room {
     while (this.seatTaken(seat)) seat++;
     this.players.set(pid, { seat, name, ws, connected: true });
     this.byWs.set(ws, pid);
-
-    if (this.players.size === this.game.capacity && this.game.phase === 'waiting') {
-      this.game.phase = 'setup';
-      this.syncTurnTimer({ reset: true });
-    }
 
     this.broadcast();
   }
@@ -315,6 +314,35 @@ export class Room {
       this.sendError(ws, res.error);
       return;
     }
+    this.broadcast();
+  }
+
+  onStart(ws) {
+    const player = this.playerFor(ws);
+    if (!player) {
+      this.sendError(ws, 'invalid');
+      return;
+    }
+    if (this.game.phase !== 'waiting') {
+      this.sendError(ws, 'phase');
+      return;
+    }
+    if (this.players.size !== this.game.capacity) {
+      this.sendError(ws, 'invalid');
+      return;
+    }
+    for (const p of this.players.values()) {
+      if (!p.connected) {
+        this.sendError(ws, 'invalid');
+        return;
+      }
+    }
+    const res = startSetup(this.game);
+    if (!res.ok) {
+      this.sendError(ws, res.error);
+      return;
+    }
+    this.syncTurnTimer({ reset: true });
     this.broadcast();
   }
 

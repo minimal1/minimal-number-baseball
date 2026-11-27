@@ -14,6 +14,7 @@ import {
   makeAutoGuess,
   resetForRematch,
   setTimes,
+  startSetup,
   viewFor,
   SETUP_MS,
   TURN_MS,
@@ -191,6 +192,13 @@ test('setTimes updates waiting rooms and rejects invalid or started rooms', () =
 
   game.phase = 'setup';
   assert.deepEqual(setTimes(game, 1, 1), { ok: false, error: 'phase' });
+});
+
+test('startSetup moves a waiting room into setup exactly once', () => {
+  const game = createGame(4);
+  assert.deepEqual(startSetup(game), { ok: true });
+  assert.equal(game.phase, 'setup');
+  assert.deepEqual(startSetup(game), { ok: false, error: 'phase' });
 });
 
 test('setSecret enforces phase, duplicates and validity', () => {

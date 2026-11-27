@@ -621,7 +621,7 @@ button{font-family:inherit}
 .pixelInput:focus{border-color:var(--gold)}
 .modal .btn-main{margin-top:0}
 .dashPanel{
-  width:100%;max-width:440px;max-height:86dvh;padding:14px;
+  width:100%;max-width:440px;max-height:92dvh;padding:14px;
   display:flex;flex-direction:column;gap:10px;text-align:left;min-width:0;
 }
 .dashHead{display:flex;align-items:center;gap:8px}
@@ -641,6 +641,30 @@ button{font-family:inherit}
 .dashP .dpName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dashP .dpTag{font-size:9px;color:var(--green);flex:0 0 auto}
 .dashP.out .dpTag{color:var(--red)}
+.dashTabs{
+  display:flex;gap:6px;flex:0 0 auto;min-width:0;
+  overflow-x:auto;overflow-y:hidden;padding:1px 1px 3px;
+  overscroll-behavior-x:contain;scrollbar-width:none;
+}
+.dashTabs::-webkit-scrollbar{display:none}
+.dashTabs.multi{
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
+  gap:4px;overflow:visible;
+}
+.dashTabs.multi .dashTab{min-width:0;overflow:hidden;text-overflow:ellipsis;padding:6px 5px}
+.dashTabs.multi .dtName{margin-left:4px}
+.dashTab{
+  appearance:none;flex:0 0 auto;padding:6px 9px;
+  font-family:'Galmuri11';font-size:10px;font-weight:700;
+  color:var(--muted);background:var(--panelDark);
+  border:2px solid var(--dark);border-radius:8px;
+  box-shadow:0 2px 0 rgba(0,0,0,.5);cursor:pointer;
+  white-space:nowrap;
+}
+.dashTab:hover{filter:brightness(1.12)}
+.dashTab.on{color:var(--dark);background:var(--gold);box-shadow:0 2px 0 var(--dark)}
+.dashTab.turn:not(.on){color:var(--gold);border-color:#8a5a12}
+.dashTab.out:not(.on){color:var(--red);border-color:#6d2734}
 .dashLabel{
   font-size:10px;color:var(--dim);padding-top:2px;
   border-top:2px dashed rgba(148,176,194,.18);
@@ -777,6 +801,7 @@ button{font-family:inherit}
   .oppPanel{width:84px}
   .myrow .card.small{width:22px;margin-left:-6px}
   .dashPanel{padding:12px;gap:8px}
+  .dashTabs.multi .dtName{display:none}
   .drow{gap:4px;padding:6px}
   .drow .dwho{width:66px;font-size:9px}
   .drow .dcards{gap:1px}
@@ -1038,6 +1063,7 @@ button{font-family:inherit}
       <button id="dashClose" class="minibtn" type="button">닫기</button>
     </div>
     <div class="dashPlayers" id="dashPlayers"></div>
+    <div class="dashTabs" id="dashTabs" role="tablist" aria-label="상대별 공격 전적"></div>
     <div class="dashLabel" id="dashLabel">공격 타임라인</div>
     <div class="dashList" id="dashList"></div>
   </div>
@@ -1098,7 +1124,7 @@ const els = {
   netBanner: $("netBanner"), netText: $("netText"), netLeave: $("netLeave"),
   loader: $("loader"), loadTitle: $("loadTitle"), loadSub: $("loadSub"), loadRetry: $("loadRetry"),
   toast: $("toast"), dashBtn: $("dashBtn"), dashModal: $("dashModal"), dashClose: $("dashClose"),
-  dashPlayers: $("dashPlayers"), dashList: $("dashList"), dashLabel: $("dashLabel"),
+  dashPlayers: $("dashPlayers"), dashList: $("dashList"), dashTabs: $("dashTabs"), dashLabel: $("dashLabel"),
   targetRow: $("targetRow"), targetName: $("targetName"), targetLabel: $("targetLabel")
 };
 
@@ -1106,7 +1132,7 @@ let S = null, prevS = null, baseline = true, connState = "off";
 let sel = [], pins = new Map(), ws = null, wsTimer = null, intentional = false, lastHistSig = "", lastMineLen = 0;
 let pinTipShown = false;
 let turnDeadline = 0, locksDirty = false;
-let mySeat = null, dashOpen = false;
+let mySeat = null, dashOpen = false, dashTab = null;
 let wsGen = 0, pingTimer = null, lastPong = 0;
 let pendingOpt = null, resultDeferred = false;
 let timePending = false, timeDesired = null, timeTimer = null;
@@ -2004,7 +2030,7 @@ function actorLabel(p) {
   if (!p) return "?";
   if (p.isMe) return "나";
   if (capacity <= 2) return "상대";
-  return shortName(p.name, 4);
+  return "P" + (p.seat + 1);
 }
 function canPickTarget(p) {
   return capacity > 2 && p && !p.isMe && p.alive && S && S.phase === "playing" && S.myTurn;
@@ -2101,8 +2127,19 @@ function renderWait() {
           ? joined + "/" + capacity + "명 입장"
           : "모두 입장 완료! 시작하세요";
 }
+function dashOpponents() {
+  return (S?.players || []).filter((p) => !p.isMe);
+}
+function normalizeDashTab(opps) {
+  const valid = opps.some((p) => String(p.seat) === dashTab);
+  if (capacity > 2) return dashTab === "all" || valid ? dashTab : "all";
+  if (valid) return dashTab;
+  return String(opps[0]?.seat ?? "all");
+}
 function renderDash() {
   if (!dashOpen || !S) return;
+  const opps = dashOpponents();
+  dashTab = normalizeDashTab(opps);
   els.dashPlayers.innerHTML = "";
   for (const p of S.players || []) {
     const row = el("div", "dashP" + (p.isMe ? " me" : "") + (!p.alive ? " out" : ""));
@@ -2111,11 +2148,54 @@ function renderDash() {
     row.append(el("span", "dpTag", p.left ? "나감" : !p.alive ? "탈락" : !p.connected ? "끊김" : p.isTurn ? "차례" : "생존"));
     els.dashPlayers.append(row);
   }
+  els.dashTabs.innerHTML = "";
+  els.dashTabs.classList.toggle("multi", capacity > 2);
+  if (capacity > 2) {
+    const all = el("button", "dashTab" + (dashTab === "all" ? " on" : ""), "전체");
+    all.type = "button";
+    all.dataset.tab = "all";
+    all.setAttribute("role", "tab");
+    all.setAttribute("aria-selected", dashTab === "all" ? "true" : "false");
+    all.setAttribute("aria-label", "전체 공격 전적");
+    els.dashTabs.append(all);
+  }
+  for (const p of opps) {
+    const key = String(p.seat);
+    let cls = "dashTab";
+    if (dashTab === key) cls += " on";
+    if (!p.alive) cls += " out";
+    else if (p.isTurn) cls += " turn";
+    const nm = p.name ? shortName(p.name, capacity > 2 ? 5 : 7) : capacity > 2 ? "P" + (p.seat + 1) : "상대";
+    const tab = el("button", cls, capacity > 2 ? null : "vs " + nm);
+    if (capacity > 2) {
+      tab.append(el("span", "dtSeat", "P" + (p.seat + 1)));
+      tab.append(el("span", "dtName", nm));
+    }
+    tab.type = "button";
+    tab.dataset.tab = key;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", dashTab === key ? "true" : "false");
+    tab.title = (p.name || "빈자리") + (!p.alive ? " · 탈락" : p.isTurn ? " · 차례" : "");
+    tab.setAttribute("aria-label", (p.name || "P" + (p.seat + 1)) + " 공격 전적");
+    els.dashTabs.append(tab);
+  }
+  const me = mySeat ?? (S.players || []).find((p) => p.isMe)?.seat ?? 0;
+  let feed = S.feed || [];
+  let label = capacity > 2 ? "전체 공격 타임라인" : "전체 공격 기록";
+  if (dashTab !== "all") {
+    const opp = Number(dashTab);
+    feed = feed.filter((g) => (g.by === me && g.target === opp) || (g.by === opp && g.target === me));
+    const op = playerAt(opp);
+    label = (op?.name ? shortName(op.name, 7) : "P" + (opp + 1)) + "와 주고받은 공격";
+  }
+  const sent = feed.filter((g) => g.by === me).length;
+  const got = feed.length - sent;
+  els.dashLabel.textContent = label + (feed.length
+    ? " · " + feed.length + "회" + (dashTab === "all" ? "" : " (나 " + sent + " / 상대 " + got + ")")
+    : "");
   els.dashList.innerHTML = "";
-  const feed = S.feed || [];
-  els.dashLabel.textContent = (capacity > 2 ? "공유 공격 타임라인" : "전체 공격 기록") + (feed.length ? " · " + feed.length + "회" : "");
   if (!feed.length) {
-    els.dashList.append(el("div", "dashEmpty", "아직 공격 기록이 없어요"));
+    els.dashList.append(el("div", "dashEmpty", dashTab === "all" ? "아직 공격 기록이 없어요" : "이 상대와 주고받은 공격이 아직 없어요"));
     return;
   }
   for (let i = feed.length - 1; i >= 0; i--) {
@@ -2123,6 +2203,7 @@ function renderDash() {
     const by = playerAt(g.by);
     const to = playerAt(g.target);
     const row = el("div", "drow" + (g.ko ? " ko" : ""));
+    row.title = (by?.name || "?") + " → " + (to?.name || "?");
     const who = el("div", "dwho");
     who.append(el("b", null, actorLabel(by)));
     who.append(document.createTextNode(" → "));
@@ -2146,6 +2227,7 @@ function renderDash() {
 function openDash() {
   if (!S || S.phase === "waiting") return;
   dashOpen = true;
+  dashTab = null;
   els.dashModal.classList.remove("hidden");
   renderDash();
   sfx.click();
@@ -2970,6 +3052,13 @@ els.nameInput.addEventListener("keydown", (e) => {
 els.youName.addEventListener("click", () => openName());
 els.dashBtn.addEventListener("click", openDash);
 els.histBtn.addEventListener("click", openDash);
+els.dashTabs.addEventListener("click", (e) => {
+  const tab = e.target.closest(".dashTab");
+  if (!tab || !dashOpen) return;
+  dashTab = tab.dataset.tab || "all";
+  sfx.click();
+  renderDash();
+});
 els.dashClose.addEventListener("click", closeDash);
 els.dashModal.addEventListener("pointerdown", (e) => {
   if (e.target === els.dashModal) closeDash();

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#10131f">
-<title>숫자야구 — BALATRO EDITION</title>
+<title>숫자야구</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -142,6 +142,14 @@ button{font-family:inherit}
 .minibtn:hover{filter:brightness(1.1);transform:translateY(-1px)}
 .minibtn:active{transform:translateY(3px);box-shadow:0 0 0 var(--dark)}
 .badge-d{padding:7px 9px;font-size:12px;color:var(--cyan);border-radius:10px;white-space:nowrap;flex:0 0 auto}
+.onlineBadge{
+  display:flex;align-items:center;gap:4px;padding:5px 7px;
+  font-size:9px;color:var(--muted);border-radius:10px;
+  white-space:nowrap;flex:0 0 auto;
+}
+.onlineBadge .onlineLamp{width:7px;height:7px;flex:0 0 auto}
+.onlineBadge b{font-family:'Press Start 2P';font-size:8px;color:var(--green)}
+.onlineBadge::after{content:"명";color:var(--dim)}
 .dashBtn{padding:5px 7px;font-size:11px;background:var(--blue);color:#08131f;flex:0 0 auto;white-space:nowrap;min-width:40px}
 .dot{width:14px;height:14px;border-radius:4px;border:2px solid var(--dark);background:var(--red);margin-left:auto;flex:0 0 auto}
 .dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
@@ -969,6 +977,8 @@ button{font-family:inherit}
   .chip-room{gap:4px;padding:6px 6px}
   #roomCode{font-size:11px;letter-spacing:1px}
   .badge-d{padding:6px 5px;font-size:10px}
+  .onlineBadge{padding:4px 5px;gap:3px}
+  .onlineBadge b{font-size:7px}
   .dashBtn{padding:4px 5px;font-size:10px;min-width:32px}
   .hand .card{margin-left:0}
   .pcard .nm{font-size:12px}
@@ -1098,7 +1108,7 @@ button{font-family:inherit}
     <div class="lobbyTitle">숫자야구</div>
     <div class="lobbyEn">NUMBER BASEBALL</div>
     <div class="lobbySub">친구와 1대1 · 4인 생존전</div>
-    <div class="onlinePill"><span class="onlineLamp"></span>현재 <b id="lobbyOnline">-</b>명 접속 중</div>
+    <div class="onlinePill"><span class="onlineLamp"></span>현재 <b id="lobbyOnline">-</b>명 게임 중</div>
     <label class="lobbyField">
       <span class="lobbyLabel">닉네임</span>
       <input id="lobbyName" class="pixelInput" maxlength="12" placeholder="이름 입력" autocomplete="off">
@@ -1117,6 +1127,9 @@ button{font-family:inherit}
       <button id="copyBtn" class="minibtn" type="button">복사</button>
     </div>
     <div id="digitsBadge" class="panel badge-d">4자리</div>
+    <div id="onlineBadge" class="panel onlineBadge hidden" title="현재 게임 중인 플레이어">
+      <span class="onlineLamp"></span><b id="headerOnline">-</b>
+    </div>
     <div id="connDot" class="dot" title="연결 상태"></div>
   </header>
 
@@ -1276,6 +1289,9 @@ button{font-family:inherit}
 <script>
 "use strict";
 const WORKER_URL = "wss://number-baseball.jcm940308.workers.dev";
+const HTTP_WORKER = WORKER_URL
+  ? WORKER_URL.replace(/^wss:/, "https:").replace(/^ws:/, "http:")
+  : "";
 
 const QS = new URLSearchParams(location.search);
 const IS_LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
@@ -1306,6 +1322,7 @@ const appEl = $("app"), ov = $("ov"), ovInner = $("ovInner"), flashEl = $("flash
 const els = {
   lobby: $("lobbyPanel"), gameScreen: $("gameScreen"), lobbyName: $("lobbyName"),
   lobbyOnline: $("lobbyOnline"), lobbyInvite: $("lobbyInvite"), lobbyInviteCode: $("lobbyInviteCode"),
+  onlineBadge: $("onlineBadge"), headerOnline: $("headerOnline"),
   createRoom: $("createRoomBtn"), joinRoom: $("joinRoomBtn"),
   joinModal: $("joinModal"), joinCode: $("joinCode"), joinOk: $("joinOk"), joinCancel: $("joinCancel"), joinErr: $("joinErr"),
   room: $("roomCode"), copy: $("copyBtn"), digits: $("digitsBadge"), dot: $("connDot"),
@@ -1347,6 +1364,8 @@ let startPending = false, startTimer = null;
 let suppressClickUntil = 0;
 let loaderOpen = false, loaderTimer = null;
 let oppGraceDeadline = 0, oppGraceName = "";
+let onlineCount = null, onlineTimer = null;
+let onlineSig = "";
 
 function el(tag, cls, txt) {
   const e = document.createElement(tag);
@@ -1359,6 +1378,48 @@ function genCode() {
   let s = "";
   for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)];
   return s;
+}
+function statsUrl() {
+  if (DEMO) return null;
+  const base = IS_LOCAL ? "http://" + location.hostname + ":8787" : HTTP_WORKER;
+  return base ? base.replace(/\/$/, "") + "/stats" : null;
+}
+function updateOnlineUI() {
+  const label = onlineCount == null ? "-" : String(onlineCount);
+  els.lobbyOnline.textContent = label;
+  if (onlineCount == null) {
+    els.onlineBadge.classList.add("hidden");
+  } else {
+    els.onlineBadge.classList.remove("hidden");
+    els.headerOnline.textContent = label;
+  }
+}
+async function refreshOnline() {
+  const url = statsUrl();
+  if (!url) {
+    onlineCount = null;
+    updateOnlineUI();
+    return;
+  }
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const res = await fetch(url, { cache: "no-store", signal: ctl.signal });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (typeof data.online === "number" && Number.isFinite(data.online)) {
+      onlineCount = Math.max(0, Math.floor(data.online));
+      updateOnlineUI();
+    }
+  } catch (_) {
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function startOnlinePolling() {
+  refreshOnline();
+  clearInterval(onlineTimer);
+  onlineTimer = setInterval(refreshOnline, 15000);
 }
 function syncURL() {
   const u = new URL(location.href);
@@ -1388,6 +1449,7 @@ function renderLobby() {
     els.lobbyInvite.classList.add("hidden");
     if (document.activeElement !== els.joinCode) els.joinCode.value = "";
   }
+  updateOnlineUI();
   applyScreen();
 }
 function takeLobbyName() {
@@ -1418,6 +1480,7 @@ function resetRoomState() {
   oppGraceDeadline = 0;
   oppGraceName = "";
   lastHistSig = "";
+  onlineSig = "";
   q = [];
   skipping = false;
   skipFn = null;
@@ -1447,6 +1510,7 @@ function goLobby(message, isError) {
   hideLoader();
   renderLobby();
   syncURL();
+  setTimeout(refreshOnline, 500);
   if (message) toast(message, isError ? "err" : "");
 }
 function enterRoom(code, title, sub) {
@@ -1458,6 +1522,7 @@ function enterRoom(code, title, sub) {
   syncURL();
   showLoader(title, sub);
   connect();
+  setTimeout(refreshOnline, 1200);
 }
 function createRoom() {
   if (inRoom) return;
@@ -1889,6 +1954,7 @@ function renderConn() {
   updateNetBanner();
 }
 addEventListener("online", () => {
+  refreshOnline();
   if (!inRoom) return;
   if (connState !== "on") {
     clearTimeout(wsTimer);
@@ -1896,8 +1962,9 @@ addEventListener("online", () => {
   }
 });
 document.addEventListener("visibilitychange", () => {
-  if (!inRoom) return;
   if (document.hidden) return;
+  refreshOnline();
+  if (!inRoom) return;
   if (connState !== "on") {
     clearTimeout(wsTimer);
     connect();
@@ -2055,6 +2122,11 @@ function onState(st) {
   }
   prevS = st;
   S = st;
+  const onlineStateSig = (st.players || []).map((p) => (p.connected ? "1" : "0")).join("");
+  if (onlineStateSig !== onlineSig) {
+    onlineSig = onlineStateSig;
+    setTimeout(refreshOnline, 900);
+  }
   updateGrace(st);
   render();
   hideLoader();
@@ -3941,6 +4013,7 @@ els.digits.textContent = capacity > 2 ? capacity + "인·" + digits + "자" : di
 els.room.textContent = room || "----";
 els.waitCode.textContent = room || "-----";
 renderLobby();
+startOnlinePolling();
 if (DEMO) toast("데모 모드 — CPU와 대전", "");
 </script>
 </body>

@@ -18,16 +18,54 @@ const ROOM_RE = /^[A-Z0-9]{4,8}$/;
 const PID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 const MAX_RAW = 300;
 const DISCONNECT_GRACE_MS = 15_000;
+const ONLINE_TTL_MS = 120_000;
+
+function allowedOrigins(env) {
+  return (env.ALLOWED_ORIGIN || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+async function handleStats(req, env) {
+  const allowed = allowedOrigins(env);
+  const origin = req.headers.get('Origin');
+  if (origin && allowed.length && !allowed.includes(origin)) {
+    return new Response('Forbidden', { status: 403 });
+  }
+  const headers = {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+  };
+  if (origin) {
+    headers['access-control-allow-origin'] = origin;
+    headers['vary'] = 'Origin';
+    headers['access-control-allow-methods'] = 'GET, OPTIONS';
+  }
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+  if (req.method !== 'GET') return new Response('Method Not Allowed', { status: 405, headers });
+
+  let online = 0;
+  if (env.PRESENCE) {
+    try {
+      const stub = env.PRESENCE.get(env.PRESENCE.idFromName('global'));
+      const res = await stub.fetch('https://presence.internal/count');
+      const data = await res.json();
+      online = Math.max(0, Number(data.online) || 0);
+    } catch {
+      online = 0;
+    }
+  }
+  return new Response(JSON.stringify({ online }), { headers });
+}
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname === '/stats') return handleStats(req, env);
     if (url.pathname !== '/ws') return new Response('Not Found', { status: 404 });
 
-    const allowed = (env.ALLOWED_ORIGIN || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const allowed = allowedOrigins(env);
     if (allowed.length && !allowed.includes(req.headers.get('Origin'))) {
       return new Response('Forbidden', { status: 403 });
     }
@@ -53,6 +91,7 @@ export class Room {
     this.disconnectTimers = new Map();
     this.disconnectDeadlines = new Map();
     this.disconnectGraceMs = DISCONNECT_GRACE_MS;
+    this.roomName = state.id?.name ? String(state.id.name).toUpperCase() : null;
   }
 
   async fetch(req) {
@@ -64,6 +103,8 @@ export class Room {
     const digits = url.searchParams.get('d') === '3' ? 3 : 4;
     const rawCap = Number(url.searchParams.get('p'));
     const capacity = rawCap >= 2 && rawCap <= 4 ? rawCap : 2;
+    this.roomName = (url.searchParams.get('room') || '').toUpperCase();
+    this.schedulePresenceSync();
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -165,6 +206,7 @@ export class Room {
         this.syncTurnTimer({ reset: true });
       }
       this.broadcast();
+      this.syncPresence();
       return;
     }
 
@@ -187,6 +229,7 @@ export class Room {
     this.byWs.set(ws, pid);
 
     this.broadcast();
+    this.syncPresence();
   }
 
   onSecret(ws, msg) {
@@ -368,6 +411,7 @@ export class Room {
       this.prepareWaitingRoom();
     }
     this.broadcast();
+    this.syncPresence();
   }
 
   onClose(ws) {
@@ -381,6 +425,7 @@ export class Room {
     if (!player.left) this.beginDisconnectGrace(pid);
     if (this.game.phase === 'playing' || this.game.phase === 'setup') this.syncTurnTimer();
     this.broadcast();
+    this.syncPresence();
   }
 
   beginDisconnectGrace(pid) {
@@ -413,6 +458,7 @@ export class Room {
       this.removePlayer(pid);
     }
     this.broadcast();
+    this.syncPresence();
   }
 
   forfeitSeat(player, reason) {
@@ -593,6 +639,43 @@ export class Room {
     this.broadcast();
   }
 
+  presencePromise() {
+    if (!this.roomName || !this.env || !this.env.PRESENCE) return Promise.resolve(null);
+    const pids = [...this.players.entries()]
+      .filter(([, player]) => player.connected && !player.left)
+      .map(([pid]) => pid);
+    try {
+      const stub = this.env.PRESENCE.get(this.env.PRESENCE.idFromName('global'));
+      return stub.fetch('https://presence.internal/sync', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ room: this.roomName, pids }),
+      }).catch(() => {});
+    } catch {
+      return Promise.resolve(null);
+    }
+  }
+
+  syncPresence() {
+    const pending = this.presencePromise();
+    if (this.state && typeof this.state.waitUntil === 'function') {
+      this.state.waitUntil(pending);
+    }
+    if (this.players.size) this.schedulePresenceSync();
+  }
+
+  schedulePresenceSync() {
+    if (!this.roomName || !this.state?.storage || typeof this.state.storage.setAlarm !== 'function') return;
+    try {
+      this.state.storage.setAlarm(Date.now() + 30_000);
+    } catch {}
+  }
+
+  async alarm() {
+    await this.presencePromise();
+    if (this.players.size) this.schedulePresenceSync();
+  }
+
   playerFor(ws) {
     const pid = this.byWs.get(ws);
     if (!pid) return null;
@@ -643,5 +726,79 @@ export class Room {
 
   sendError(ws, code) {
     this.send(ws, { t: 'error', code });
+  }
+}
+
+export class Presence {
+  constructor(state) {
+    this.state = state;
+    this.sessions = null;
+  }
+
+  async load() {
+    if (this.sessions) return;
+    const raw = await this.state.storage.get('sessions');
+    this.sessions = new Map(
+      Array.isArray(raw)
+        ? raw.filter((entry) => Array.isArray(entry) && typeof entry[0] === 'string')
+        : [],
+    );
+  }
+
+  prune(now) {
+    let changed = false;
+    for (const [key, seen] of this.sessions) {
+      if (!Number.isFinite(seen) || now - seen > ONLINE_TTL_MS) {
+        this.sessions.delete(key);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  async save() {
+    await this.state.storage.put('sessions', [...this.sessions.entries()]);
+  }
+
+  async fetch(req) {
+    const url = new URL(req.url);
+    await this.load();
+    const now = Date.now();
+    let changed = this.prune(now);
+
+    if (url.pathname === '/sync') {
+      if (req.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
+      let body;
+      try {
+        body = await req.json();
+      } catch {
+        return new Response('Bad Request', { status: 400 });
+      }
+      const room = String(body?.room || '').toUpperCase();
+      if (!ROOM_RE.test(room) || !Array.isArray(body?.pids)) {
+        return new Response('Bad Request', { status: 400 });
+      }
+      const prefix = room + ':';
+      for (const key of [...this.sessions.keys()]) {
+        if (key.startsWith(prefix)) {
+          this.sessions.delete(key);
+          changed = true;
+        }
+      }
+      for (const pid of body.pids.slice(0, 8)) {
+        if (typeof pid === 'string' && PID_RE.test(pid)) {
+          this.sessions.set(prefix + pid, now);
+        }
+      }
+      await this.save();
+    } else if (url.pathname === '/count') {
+      if (changed) await this.save();
+    } else {
+      return new Response('Not Found', { status: 404 });
+    }
+
+    return new Response(JSON.stringify({ online: this.sessions.size }), {
+      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    });
   }
 }

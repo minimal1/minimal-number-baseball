@@ -213,9 +213,19 @@ button{font-family:inherit}
   align-self:center;font-family:'Press Start 2P';font-size:13px;color:var(--red);
   text-shadow:2px 2px 0 var(--dark);flex:0 0 auto;
 }
-.pcard{flex:1;min-width:0;padding:8px 6px;display:flex;flex-direction:column;gap:3px;align-items:center;font-size:12px}
-.pcard .nm{font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pcard .st{font-size:11px;color:var(--muted);text-align:center;min-height:14px}
+.pcard{
+  flex:1;min-width:0;padding:5px 8px;font-size:12px;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-areas:"chip nm dot" "st st st";
+  align-items:center;gap:2px 6px;
+}
+.pcard .chip{grid-area:chip}
+.pcard .nm{
+  grid-area:nm;font-size:12px;text-align:left;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.pcard .st{grid-area:st;font-size:10px;color:var(--muted);text-align:left;min-height:12px;line-height:1.2}
+.pcard .pdot{grid-area:dot}
 #youName{cursor:pointer}
 .roster4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .pcard4{
@@ -235,7 +245,10 @@ button{font-family:inherit}
 .pcard4 .p4st{font-size:9px;color:var(--muted);min-height:12px;line-height:1.2}
 .pcard4 .p4st.pick{color:var(--gold)}
 .pcard4 .p4st.out{color:var(--red)}
-.pcard4 .p4dot{width:7px;height:7px;border-radius:2px;background:var(--dim);margin-top:auto}
+.pcard4 .p4dot{
+  position:absolute;top:5px;right:5px;
+  width:7px;height:7px;border-radius:2px;background:var(--dim);
+}
 .pcard4 .p4dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 .pcard4 .p4dot.turn{background:var(--gold);box-shadow:0 0 8px var(--gold)}
 .chip{
@@ -1109,6 +1122,60 @@ button{font-family:inherit}
   .dbtn{padding:5px 10px}
   .timeSettings{gap:6px;margin-top:6px}
   .timeField{padding:4px 6px}
+}
+@media (max-height:820px){
+  #app{padding:6px 10px calc(48px + env(safe-area-inset-bottom));gap:5px}
+  .hdr{gap:5px}
+  .chip-room{gap:5px;padding:4px 7px}
+  #roomCode{font-size:11px;letter-spacing:1px;line-height:1.15}
+  .minibtn{padding:4px 6px;font-size:11px}
+  .badge-d{padding:5px 6px;font-size:10px;line-height:1.15}
+  .onlineBadge{padding:4px 5px;font-size:8px;gap:3px}
+  .onlineBadge b{font-size:7px}
+  .dot{width:12px;height:12px}
+  .vsrow{gap:6px}
+  .vsBadge{font-size:11px}
+  .pcard{padding:4px 6px;gap:1px 5px}
+  .pcard .chip{padding:1px 4px;font-size:8px}
+  .pcard .nm{font-size:11px}
+  .pcard .st{font-size:9px;min-height:11px}
+  .pcard .pdot{width:6px;height:6px}
+  .roster4{gap:4px}
+  .pcard4{min-height:48px;padding:4px 3px 3px;gap:0}
+  .pcard4 .chip{padding:1px 3px;font-size:8px}
+  .pcard4 .p4name{font-size:10px;line-height:1.3}
+  .pcard4 .p4st{font-size:8px;min-height:9px;line-height:1.2}
+  .pcard4 .p4dot{top:4px;right:4px;width:5px;height:5px}
+  #turnBanner{font-size:12px;min-height:18px;padding:1px;gap:5px}
+  .turnClock{font-size:7px;padding:2px 4px;gap:3px}
+  .turnClock .tcSec{font-size:8px}
+  .logPanel{padding:5px;gap:3px}
+  .logHead{gap:4px;padding:0 1px 3px}
+  .logTitle{font-size:10px;letter-spacing:.5px}
+  .logCount{font-size:9px}
+  .histToggle{padding:2px 6px;font-size:8px}
+  .logTabs{gap:3px}
+  .logTab{padding:2px 4px;font-size:8px}
+  .logTab .ltSeat{display:none}
+  .logList{gap:2px;padding-right:1px}
+  .hrow{padding:2px 4px;gap:4px}
+  .hwho{font-size:8px;max-width:92px}
+  .hrow .card.small{width:clamp(16px,4.5vw,20px);margin-left:-5px}
+  .hrow .card.small .rank{font-size:clamp(7px,2vw,8px)}
+  .hrow .bdg{font-size:7px;padding:2px 3px}
+}
+@media (max-height:600px){
+  .mySecretRow{padding:1px 0 0;gap:4px}
+  .mySecretLabel{font-size:9px}
+  .mySecretCards .card.small{width:18px}
+  .preHintMain{font-size:9px;padding:2px 0 0}
+  .slots{padding:4px 0 1px;gap:7px}
+  .slot{width:32px}
+  .slot.filled .sl{font-size:12px}
+  #submitBtn{padding:6px;margin-top:3px;font-size:13px}
+  .hand{padding-top:6px;gap:4px 7px}
+  .hand .card{width:30px}
+  .hand .card .rank{font-size:11px}
 }
 </style>
 </head>

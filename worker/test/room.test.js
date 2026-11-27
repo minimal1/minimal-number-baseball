@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Room } from '../src/index.js';
+import {
+  createGame,
+  isValidNum,
+  setSecret,
+  setLocks,
+  startPlaying,
+  TURN_MS,
+} from '../src/game.js';
+
+function fakeWs() {
+  return {
+    sent: [],
+    send(raw) { this.sent.push(JSON.parse(raw)); },
+    close() {},
+  };
+}
+
+function playingRoom() {
+  const room = new Room({}, {});
+  room.digits = 4;
+  room.game = createGame(4);
+  room.game.phase = 'setup';
+  setSecret(room.game, 0, '1357');
+  setSecret(room.game, 1, '2468');
+  startPlaying(room.game, () => 0, Date.now());
+
+  const ws0 = fakeWs();
+  const ws1 = fakeWs();
+  room.players.set('player0', { seat: 0, name: 'A', ws: ws0, connected: true });
+  room.players.set('player1', { seat: 1, name: 'B', ws: ws1, connected: true });
+  room.byWs.set(ws0, 'player0');
+  room.byWs.set(ws1, 'player1');
+  return { room, ws0, ws1 };
+}
+
+function setupRoom() {
+  const room = new Room({}, {});
+  room.digits = 4;
+  room.game = createGame(4);
+  room.game.phase = 'setup';
+
+  const ws0 = fakeWs();
+  const ws1 = fakeWs();
+  room.players.set('player0', { seat: 0, name: 'A', ws: ws0, connected: true });
+  room.players.set('player1', { seat: 1, name: 'B', ws: ws1, connected: true });
+  room.byWs.set(ws0, 'player0');
+  room.byWs.set(ws1, 'player1');
+  return { room, ws0, ws1 };
+}
+
+test('Room timeout auto-pitches with locks preserved', async () => {
+  const { room, ws0 } = playingRoom();
+  try {
+    setLocks(room.game, 0, [null, '3', null, '9']);
+    room.game.turnEndsAt = Date.now() + 60;
+    room.scheduleTurnTimer();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+
+    assert.equal(room.game.hist[0].length, 1);
+    const g = room.game.hist[0][0];
+    assert.equal(g.auto, true);
+    assert.equal(g.num[1], '3');
+    assert.equal(g.num[3], '9');
+    assert.equal(isValidNum(g.num, 4), true);
+    assert.equal(room.game.turn, 1);
+
+    const state = ws0.sent.filter((m) => m.t === 'state').at(-1);
+    assert.ok(state);
+    assert.ok(state.turnLeftMs > TURN_MS - 2000);
+    assert.equal(state.mine[0].auto, true);
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
+test('Room pauses the clock on disconnect and restarts it on reconnect', () => {
+  const { room, ws1 } = playingRoom();
+  try {
+    room.syncTurnTimer({ reset: true });
+    assert.ok(room.game.turnEndsAt > Date.now());
+
+    room.onClose(ws1);
+    assert.equal(room.game.turnEndsAt, null);
+    assert.equal(room.turnTimer, null);
+
+    room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4);
+    assert.ok(room.game.turnEndsAt > Date.now());
+    const state = ws1.sent.filter((m) => m.t === 'state').at(-1);
+    assert.ok(state.turnLeftMs > TURN_MS - 2000);
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
+test('Room setup timeout fills missing secrets and starts play', async () => {
+  const { room, ws1 } = setupRoom();
+  try {
+    setSecret(room.game, 0, '1357');
+    room.game.turnEndsAt = Date.now() + 40;
+    room.scheduleTurnTimer();
+    await new Promise((resolve) => setTimeout(resolve, 220));
+
+    assert.equal(room.game.phase, 'playing');
+    assert.equal(room.game.secrets[0], '1357');
+    assert.equal(isValidNum(room.game.secrets[1], 4), true);
+    assert.ok(room.game.turnEndsAt > Date.now() + TURN_MS - 2000);
+
+    const state = ws1.sent.filter((m) => m.t === 'state').at(-1);
+    assert.ok(state);
+    assert.equal(state.phase, 'playing');
+    assert.equal(state.mySecret, room.game.secrets[1]);
+    assert.equal(state.oppSecretSet, true);
+    assert.equal(state.result, null);
+    const { mySecret, ...rest } = state;
+    assert.equal(JSON.stringify(rest).includes('1357'), false);
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
+test('Room starts the setup clock on second join and pauses it on disconnect', () => {
+  const room = new Room({}, {});
+  try {
+    room.digits = 4;
+    room.game = createGame(4);
+    const ws0 = fakeWs();
+    const ws1 = fakeWs();
+    room.players.set('player0', { seat: 0, name: 'A', ws: ws0, connected: true });
+    room.byWs.set(ws0, 'player0');
+
+    room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4);
+    assert.equal(room.game.phase, 'setup');
+    assert.ok(room.game.turnEndsAt > Date.now());
+    assert.ok(room.turnTimer);
+
+    room.onClose(ws1);
+    assert.equal(room.game.turnEndsAt, null);
+    assert.equal(room.turnTimer, null);
+
+    room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4);
+    assert.ok(room.game.turnEndsAt > Date.now());
+    const state = ws1.sent.filter((m) => m.t === 'state').at(-1);
+    assert.ok(state.turnLeftMs > 58000);
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
+test('Room starts a fresh setup clock after both players rematch', () => {
+  const { room, ws0, ws1 } = playingRoom();
+  try {
+    room.game.phase = 'over';
+    room.game.turnEndsAt = null;
+    room.onRematch(ws0);
+    assert.equal(room.game.phase, 'over');
+    room.onRematch(ws1);
+
+    assert.equal(room.game.phase, 'setup');
+    assert.deepEqual(room.game.secrets, [null, null]);
+    assert.ok(room.game.turnEndsAt > Date.now());
+    assert.ok(room.turnTimer);
+  } finally {
+    room.clearTurnTimer();
+  }
+});

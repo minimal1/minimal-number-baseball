@@ -1,0 +1,406 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  isValidNum,
+  isValidLocks,
+  judge,
+  createGame,
+  setSecret,
+  setLocks,
+  startPlaying,
+  randomSecret,
+  applyGuess,
+  makeAutoGuess,
+  resetForRematch,
+  viewFor,
+  TURN_MS,
+} from '../src/game.js';
+
+const PLAYERS = [
+  { name: 'A', connected: true },
+  { name: 'B', connected: false },
+];
+
+const VIEW_KEYS = [
+  'digits',
+  'iAmFirst',
+  'mine',
+  'mySecret',
+  'myTurn',
+  'names',
+  'oppConnected',
+  'oppSecretSet',
+  'oppSolvedFirst',
+  'phase',
+  'rematchOpp',
+  'rematchYou',
+  'result',
+  'theirs',
+  'turnLeftMs',
+];
+
+function ready(randVal = 0) {
+  const game = createGame(4);
+  game.phase = 'setup';
+  assert.deepEqual(setSecret(game, 0, '1357'), { ok: true });
+  assert.deepEqual(setSecret(game, 1, '2468'), { ok: true });
+  startPlaying(game, () => randVal);
+  return game;
+}
+
+test('judge counts strikes and balls', () => {
+  assert.deepEqual(judge('1234', '1356'), { s: 1, b: 1 });
+  assert.deepEqual(judge('1234', '1234'), { s: 4, b: 0 });
+  assert.deepEqual(judge('1234', '4321'), { s: 0, b: 4 });
+  assert.deepEqual(judge('1234', '5678'), { s: 0, b: 0 });
+  assert.deepEqual(judge('123', '321'), { s: 1, b: 2 });
+  assert.deepEqual(judge('123', '456'), { s: 0, b: 0 });
+});
+
+test('isValidNum accepts only unique digit strings of the right length', () => {
+  assert.equal(isValidNum('1234', 4), true);
+  assert.equal(isValidNum('0123', 4), true);
+  assert.equal(isValidNum('123', 3), true);
+  assert.equal(isValidNum('123', 4), false);
+  assert.equal(isValidNum('12345', 4), false);
+  assert.equal(isValidNum('1123', 4), false);
+  assert.equal(isValidNum('12a4', 4), false);
+  assert.equal(isValidNum('12 4', 4), false);
+  assert.equal(isValidNum(1234, 4), false);
+  assert.equal(isValidNum(null, 4), false);
+});
+
+test('isValidLocks accepts per-slot nulls and rejects duplicates or bad values', () => {
+  assert.equal(isValidLocks([null, '3', null, '9'], 4), true);
+  assert.equal(isValidLocks([null, null, null, null], 4), true);
+  assert.equal(isValidLocks(['1', '2', '3', '4'], 4), true);
+  assert.equal(isValidLocks([null, '3', null], 4), false);
+  assert.equal(isValidLocks([null, '3', null, '3'], 4), false);
+  assert.equal(isValidLocks([null, 3, null, 9], 4), false);
+  assert.equal(isValidLocks([null, 'a', null, '9'], 4), false);
+  assert.equal(isValidLocks('1234', 4), false);
+});
+
+test('setLocks stores a seat copy and rejects invalid shapes', () => {
+  const game = createGame(4);
+  assert.deepEqual(setLocks(game, 0, [null, '3', null, '9']), { ok: true });
+  assert.deepEqual(game.locks[0], [null, '3', null, '9']);
+  assert.deepEqual(game.locks[1], [null, null, null, null]);
+  assert.deepEqual(setLocks(game, 0, [null, '3', null, '3']), { ok: false, error: 'invalid' });
+  assert.deepEqual(setLocks(game, 2, [null, null, null, null]), { ok: false, error: 'invalid' });
+});
+
+test('makeAutoGuess keeps locks and fills the rest with unique digits', () => {
+  const game = createGame(4);
+  setLocks(game, 0, [null, '3', null, '9']);
+  const num = makeAutoGuess(game, 0, () => 0);
+  assert.equal(num.length, 4);
+  assert.equal(num[1], '3');
+  assert.equal(num[3], '9');
+  assert.equal(isValidNum(num, 4), true);
+
+  setLocks(game, 0, ['1', '2', '3', '4']);
+  assert.equal(makeAutoGuess(game, 0, () => 0), '1234');
+
+  const three = createGame(3);
+  setLocks(three, 1, [null, '7', null]);
+  const auto3 = makeAutoGuess(three, 1, () => 0.25);
+  assert.equal(auto3[1], '7');
+  assert.equal(isValidNum(auto3, 3), true);
+});
+
+test('randomSecret builds a unique digit string for any size', () => {
+  for (let i = 0; i < 100; i++) {
+    assert.equal(isValidNum(randomSecret(4), 4), true);
+    assert.equal(isValidNum(randomSecret(3), 3), true);
+  }
+  assert.equal(randomSecret(4, () => 0), '1234');
+});
+
+test('createGame starts waiting with empty state', () => {
+  assert.deepEqual(createGame(4), {
+    digits: 4,
+    phase: 'waiting',
+    secrets: [null, null],
+    hist: [[], []],
+    locks: [[null, null, null, null], [null, null, null, null]],
+    firstSeat: null,
+    turn: null,
+    turnEndsAt: null,
+    lastChance: false,
+    winnerSeat: null,
+    rematchYou: false,
+    rematchOpp: false,
+  });
+});
+
+test('setSecret enforces phase, duplicates and validity', () => {
+  const game = createGame(4);
+  assert.deepEqual(setSecret(game, 0, '1234'), { ok: false, error: 'phase' });
+
+  game.phase = 'setup';
+  assert.deepEqual(setSecret(game, 0, '1123'), { ok: false, error: 'invalid' });
+  assert.deepEqual(setSecret(game, 0, '123'), { ok: false, error: 'invalid' });
+  assert.deepEqual(setSecret(game, 0, '1234'), { ok: true });
+  assert.deepEqual(setSecret(game, 0, '5678'), { ok: false, error: 'already' });
+  assert.deepEqual(setSecret(game, 1, '5678'), { ok: true });
+  assert.equal(game.secrets[0], '1234');
+  assert.equal(game.secrets[1], '5678');
+});
+
+test('startPlaying picks the first seat from rand', () => {
+  const first = ready(0);
+  assert.equal(first.phase, 'playing');
+  assert.equal(first.firstSeat, 0);
+  assert.equal(first.turn, 0);
+
+  const second = createGame(3);
+  second.phase = 'setup';
+  startPlaying(second, () => 0.5);
+  assert.equal(second.firstSeat, 1);
+  assert.equal(second.turn, 1);
+});
+
+test('turn deadlines start and reset to 60 seconds, then clear when over', () => {
+  const game = ready(0);
+  assert.ok(game.turnEndsAt > Date.now());
+
+  game.turnEndsAt = 1000;
+  assert.deepEqual(applyGuess(game, 0, '0123', { now: 5000 }), { ok: true });
+  assert.equal(game.turnEndsAt, 5000 + TURN_MS);
+  assert.deepEqual(applyGuess(game, 1, '9876', { now: 7000 }), { ok: true });
+  assert.equal(game.turnEndsAt, 7000 + TURN_MS);
+
+  game.turnEndsAt = 2000;
+  assert.deepEqual(applyGuess(game, 0, '2468', { now: 9000 }), { ok: true });
+  assert.equal(game.phase, 'playing');
+  assert.equal(game.lastChance, true);
+  assert.equal(game.turnEndsAt, 9000 + TURN_MS);
+
+  assert.deepEqual(applyGuess(game, 1, '9876', { now: 11000 }), { ok: true });
+  assert.equal(game.phase, 'over');
+  assert.equal(game.turnEndsAt, null);
+});
+
+test('auto guesses are marked on the record without changing normal records', () => {
+  const game = ready(0);
+  assert.deepEqual(applyGuess(game, 0, '0123', { auto: true, now: 5000 }), { ok: true });
+  assert.deepEqual(game.hist[0][0], { num: '0123', s: 0, b: 1, auto: true });
+
+  const normal = ready(0);
+  applyGuess(normal, 0, '0123');
+  assert.deepEqual(normal.hist[0][0], { num: '0123', s: 0, b: 1 });
+});
+
+test('first player solves, opponent misses, first player wins', () => {
+  const game = ready(0);
+
+  assert.deepEqual(applyGuess(game, 0, '2468'), { ok: true });
+  assert.deepEqual(game.hist[0], [{ num: '2468', s: 4, b: 0 }]);
+  assert.equal(game.lastChance, true);
+  assert.equal(game.turn, 1);
+  assert.equal(game.phase, 'playing');
+  assert.equal(game.winnerSeat, null);
+
+  assert.equal(viewFor(game, 0, PLAYERS).myTurn, false);
+  assert.equal(viewFor(game, 0, PLAYERS).oppSolvedFirst, false);
+  assert.equal(viewFor(game, 1, PLAYERS).myTurn, true);
+  assert.equal(viewFor(game, 1, PLAYERS).oppSolvedFirst, true);
+
+  assert.deepEqual(applyGuess(game, 1, '9876'), { ok: true });
+  assert.equal(game.phase, 'over');
+  assert.equal(game.winnerSeat, 0);
+  assert.equal(viewFor(game, 0, PLAYERS).result.winner, 'you');
+  assert.equal(viewFor(game, 1, PLAYERS).result.winner, 'opp');
+});
+
+test('both players solve in the same round: draw', () => {
+  const game = ready(0);
+  assert.deepEqual(applyGuess(game, 0, '2468'), { ok: true });
+  assert.equal(game.turn, 1);
+  assert.deepEqual(applyGuess(game, 1, '1357'), { ok: true });
+  assert.equal(game.phase, 'over');
+  assert.equal(game.winnerSeat, null);
+  assert.equal(viewFor(game, 0, PLAYERS).result.winner, 'draw');
+  assert.equal(viewFor(game, 1, PLAYERS).result.winner, 'draw');
+});
+
+test('second player wins by solving before the first player', () => {
+  const game = ready(0);
+  assert.deepEqual(applyGuess(game, 0, '0123'), { ok: true });
+  assert.equal(game.turn, 1);
+  assert.equal(game.lastChance, false);
+
+  assert.deepEqual(applyGuess(game, 1, '1357'), { ok: true });
+  assert.equal(game.phase, 'over');
+  assert.equal(game.winnerSeat, 1);
+  assert.equal(game.lastChance, false);
+  assert.equal(viewFor(game, 1, PLAYERS).result.winner, 'you');
+});
+
+test('applyGuess rejects wrong phase, wrong turn and invalid numbers', () => {
+  const waiting = createGame(4);
+  assert.deepEqual(applyGuess(waiting, 0, '1234'), { ok: false, error: 'phase' });
+
+  const game = ready(0);
+  assert.deepEqual(applyGuess(game, 1, '1234'), { ok: false, error: 'not_your_turn' });
+  assert.deepEqual(applyGuess(game, 0, '1123'), { ok: false, error: 'invalid' });
+  assert.deepEqual(applyGuess(game, 0, '1234'), { ok: true });
+  assert.deepEqual(applyGuess(game, 0, '5678'), { ok: false, error: 'not_your_turn' });
+});
+
+test('guesses are rejected once the game is over', () => {
+  const game = ready(0);
+  applyGuess(game, 0, '2468');
+  applyGuess(game, 1, '9876');
+  assert.deepEqual(applyGuess(game, 1, '1357'), { ok: false, error: 'phase' });
+  assert.deepEqual(applyGuess(game, 0, '1357'), { ok: false, error: 'phase' });
+});
+
+test('three digit game reaches the same outcomes', () => {
+  const game = createGame(3);
+  game.phase = 'setup';
+  setSecret(game, 0, '123');
+  setSecret(game, 1, '456');
+  startPlaying(game, () => 0.9);
+  assert.equal(game.firstSeat, 1);
+  assert.deepEqual(applyGuess(game, 1, '123'), { ok: true });
+  assert.equal(game.lastChance, true);
+  assert.equal(game.turn, 0);
+  assert.deepEqual(applyGuess(game, 0, '654'), { ok: true });
+  assert.equal(game.phase, 'over');
+  assert.equal(game.winnerSeat, 1);
+});
+
+test('resetForRematch clears the board but keeps digits', () => {
+  const game = ready(0);
+  applyGuess(game, 0, '2468');
+  applyGuess(game, 1, '9876');
+  game.rematchYou = true;
+  game.rematchOpp = true;
+
+  resetForRematch(game);
+  assert.equal(game.digits, 4);
+  assert.equal(game.phase, 'setup');
+  assert.deepEqual(game.secrets, [null, null]);
+  assert.deepEqual(game.hist, [[], []]);
+  assert.deepEqual(game.locks, [[null, null, null, null], [null, null, null, null]]);
+  assert.equal(game.firstSeat, null);
+  assert.equal(game.turn, null);
+  assert.equal(game.turnEndsAt, null);
+  assert.equal(game.lastChance, false);
+  assert.equal(game.winnerSeat, null);
+  assert.equal(game.rematchYou, false);
+  assert.equal(game.rematchOpp, false);
+  assert.equal(viewFor(game, 0, PLAYERS).result, null);
+  assert.deepEqual(setSecret(game, 0, '4321'), { ok: true });
+});
+
+test('viewFor exposes the turn clock but never locks or the opponent secret', () => {
+  const game = ready(0);
+  game.turnEndsAt = 100000;
+  setLocks(game, 0, ['9', '3', null, null]);
+  setLocks(game, 1, ['2', '4', '6', '8']);
+
+  const you = viewFor(game, 0, PLAYERS, 40000);
+  assert.equal(you.turnLeftMs, 60000);
+  assert.equal(JSON.stringify(you).includes('"locks"'), false);
+  assert.equal(JSON.stringify(you).includes('2468'), false);
+
+  game.turnEndsAt = null;
+  assert.equal(viewFor(game, 0, PLAYERS, 40000).turnLeftMs, null);
+
+  game.phase = 'over';
+  game.winnerSeat = 0;
+  game.turnEndsAt = 50000;
+  assert.equal(viewFor(game, 0, PLAYERS, 40000).turnLeftMs, null);
+});
+
+test('viewFor exposes the setup clock before play starts', () => {
+  const game = createGame(4);
+  game.phase = 'setup';
+  game.turnEndsAt = 100000;
+  assert.equal(viewFor(game, 0, PLAYERS, 40000).turnLeftMs, 60000);
+  assert.equal(viewFor(game, 1, PLAYERS, 100000).turnLeftMs, 0);
+});
+
+test('viewFor returns exactly the expected fields per seat', () => {
+  const game = createGame(4);
+  game.phase = 'setup';
+  setSecret(game, 0, '1357');
+
+  const you = viewFor(game, 0, PLAYERS);
+  assert.deepEqual(Object.keys(you).sort(), VIEW_KEYS);
+  assert.equal(you.phase, 'setup');
+  assert.equal(you.digits, 4);
+  assert.deepEqual(you.names, { you: 'A', opp: 'B' });
+  assert.equal(you.oppConnected, false);
+  assert.equal(you.mySecret, '1357');
+  assert.equal(you.oppSecretSet, false);
+  assert.equal(you.myTurn, false);
+  assert.equal(you.iAmFirst, false);
+  assert.equal(you.oppSolvedFirst, false);
+  assert.deepEqual(you.mine, []);
+  assert.deepEqual(you.theirs, []);
+  assert.equal(you.turnLeftMs, null);
+  assert.equal(you.rematchYou, false);
+  assert.equal(you.rematchOpp, false);
+  assert.equal(you.result, null);
+
+  const opp = viewFor(game, 1, PLAYERS);
+  assert.deepEqual(opp.names, { you: 'B', opp: 'A' });
+  assert.equal(opp.oppConnected, true);
+  assert.equal(opp.mySecret, null);
+  assert.equal(opp.oppSecretSet, true);
+});
+
+test('opponent secret never leaks before the game is over', () => {
+  const game = ready(0);
+  assert.equal(JSON.stringify(viewFor(game, 0, PLAYERS)).includes('2468'), false);
+  assert.equal(JSON.stringify(viewFor(game, 1, PLAYERS)).includes('1357'), false);
+
+  applyGuess(game, 0, '0123');
+  assert.equal(JSON.stringify(viewFor(game, 1, PLAYERS)).includes('1357'), false);
+
+  applyGuess(game, 1, '9876');
+  assert.equal(JSON.stringify(viewFor(game, 0, PLAYERS)).includes('2468'), false);
+  assert.equal(JSON.stringify(viewFor(game, 1, PLAYERS)).includes('1357'), false);
+});
+
+test('result reveals the opponent secret only after the game is over', () => {
+  const game = ready(0);
+  applyGuess(game, 0, '2468');
+  applyGuess(game, 1, '9876');
+
+  const you = viewFor(game, 0, PLAYERS);
+  assert.deepEqual(you.result, { winner: 'you', oppSecret: '2468' });
+  const opp = viewFor(game, 1, PLAYERS);
+  assert.deepEqual(opp.result, { winner: 'opp', oppSecret: '1357' });
+  assert.equal(JSON.stringify(opp).includes('1357'), true);
+});
+
+test('history is reported from each seat perspective', () => {
+  const game = ready(0);
+  applyGuess(game, 0, '0123');
+  applyGuess(game, 1, '9876');
+
+  const you = viewFor(game, 0, PLAYERS);
+  assert.deepEqual(you.mine, [{ num: '0123', s: 0, b: 1 }]);
+  assert.deepEqual(you.theirs, [{ num: '9876', s: 0, b: 1 }]);
+
+  const opp = viewFor(game, 1, PLAYERS);
+  assert.deepEqual(opp.mine, [{ num: '9876', s: 0, b: 1 }]);
+  assert.deepEqual(opp.theirs, [{ num: '0123', s: 0, b: 1 }]);
+});
+
+test('rematch flags map to the viewing seat', () => {
+  const game = ready(0);
+  game.rematchYou = true;
+  game.rematchOpp = false;
+  assert.equal(viewFor(game, 0, PLAYERS).rematchYou, true);
+  assert.equal(viewFor(game, 0, PLAYERS).rematchOpp, false);
+  assert.equal(viewFor(game, 1, PLAYERS).rematchYou, false);
+  assert.equal(viewFor(game, 1, PLAYERS).rematchOpp, true);
+  assert.equal(viewFor(game, 0, PLAYERS).iAmFirst, true);
+  assert.equal(viewFor(game, 1, PLAYERS).iAmFirst, false);
+});

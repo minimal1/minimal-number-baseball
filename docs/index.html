@@ -108,6 +108,20 @@ button{font-family:inherit}
 }
 .dbtn.on{background:var(--green);color:var(--dark);box-shadow:0 3px 0 var(--dark);font-weight:700}
 .dbtn:active{transform:translateY(2px)}
+.timeSettings{display:flex;gap:8px;justify-content:center;margin-top:10px}
+.timeField{
+  display:flex;align-items:center;gap:6px;padding:5px 8px;
+  font-size:10px;color:var(--muted);background:var(--panelDark);
+  border:2px solid var(--dark);border-radius:8px;
+  box-shadow:0 3px 0 rgba(0,0,0,.5);
+}
+.timeField select{
+  appearance:none;font-family:inherit;font-size:11px;font-weight:700;
+  color:var(--gold);background:transparent;border:0;outline:0;
+  padding:1px 2px;cursor:pointer;
+}
+.timeField select:disabled{opacity:.55;cursor:default}
+.timeHint{font-size:10px;color:var(--dim);margin-top:6px;min-height:13px}
 .vsrow{display:flex;gap:8px;align-items:stretch}
 .vsBadge{
   align-self:center;font-family:'Press Start 2P';font-size:13px;color:var(--red);
@@ -776,6 +790,27 @@ button{font-family:inherit}
       <button class="dbtn pbtn" data-p="2" type="button">2인</button>
       <button class="dbtn pbtn" data-p="4" type="button">4인</button>
     </div>
+    <div class="timeSettings" id="timeSettings">
+      <label class="timeField">비밀
+        <select id="setupTime">
+          <option value="1">1분</option>
+          <option value="2">2분</option>
+          <option value="3">3분</option>
+          <option value="4">4분</option>
+          <option value="5">5분</option>
+        </select>
+      </label>
+      <label class="timeField">공격
+        <select id="turnTime">
+          <option value="1">1분</option>
+          <option value="2">2분</option>
+          <option value="3">3분</option>
+          <option value="4">4분</option>
+          <option value="5">5분</option>
+        </select>
+      </label>
+    </div>
+    <div class="timeHint" id="timeHint">친구 입장 전 1~5분 설정</div>
   </section>
 
   <div class="vsrow" id="vsRow">
@@ -922,6 +957,7 @@ const appEl = $("app"), ov = $("ov"), ovInner = $("ovInner"), flashEl = $("flash
 const els = {
   room: $("roomCode"), copy: $("copyBtn"), digits: $("digitsBadge"), dot: $("connDot"),
   wait: $("waitPanel"), waitCode: $("waitCode"), waitTitle: $("waitTitle"), waitDesc: $("waitDesc"), waitNames: $("waitNames"),
+  timeSettings: $("timeSettings"), setupTime: $("setupTime"), turnTime: $("turnTime"), timeHint: $("timeHint"),
   dbtns: [...document.querySelectorAll(".dbtn:not(.pbtn)")],
   pbtns: [...document.querySelectorAll(".pbtn")],
   oppName: $("oppName"), oppStatus: $("oppStatus"), oppDot: $("oppDot"),
@@ -954,6 +990,7 @@ let turnDeadline = 0, locksDirty = false;
 let mySeat = null, dashOpen = false;
 let wsGen = 0, pingTimer = null, lastPong = 0;
 let pendingOpt = null, resultDeferred = false;
+let timePending = false, timeDesired = null, timeTimer = null;
 let loaderOpen = false, loaderTimer = null;
 let oppGraceDeadline = 0, oppGraceName = "";
 
@@ -1366,6 +1403,12 @@ document.addEventListener("visibilitychange", () => {
     forceReconnect();
   }
 });
+function clearTimeRequest() {
+  if (timeTimer) clearTimeout(timeTimer);
+  timeTimer = null;
+  timePending = false;
+  timeDesired = null;
+}
 function onError(code) {
   const msgs = {
     full: "방이 가득 찼어요! 새 방으로 이동",
@@ -1374,6 +1417,10 @@ function onError(code) {
     phase: "지금은 할 수 없어",
     already: "이미 눌렀어!"
   };
+  if (timePending) {
+    clearTimeRequest();
+    if (S) render();
+  }
   toast(msgs[code] || String(code), code === "full" || code === "invalid" ? "err" : "");
   sfx.err();
   vibrate([60, 40, 60]);
@@ -1405,6 +1452,13 @@ function onState(st) {
   const pending = pendingOpt;
   baseline = false;
   pendingOpt = null;
+  if (timePending && timeDesired) {
+    if (st.phase !== "waiting") {
+      clearTimeRequest();
+    } else if (st.setupMin === timeDesired.setupMin && st.turnMin === timeDesired.turnMin) {
+      clearTimeRequest();
+    }
+  }
   if (st.capacity && st.capacity !== capacity) {
     capacity = st.capacity;
     syncURL();
@@ -1924,6 +1978,21 @@ function render() {
     b.classList.toggle("on", Number(b.dataset.p) === capacity);
     b.disabled = S.phase !== "waiting" || !!pendingOpt;
   });
+  const shownTimes = timePending && timeDesired
+    ? timeDesired
+    : { setupMin: S.setupMin || 1, turnMin: S.turnMin || 1 };
+  if (document.activeElement !== els.setupTime) els.setupTime.value = String(shownTimes.setupMin);
+  if (document.activeElement !== els.turnTime) els.turnTime.value = String(shownTimes.turnMin);
+  const timeLocked = DEMO || S.phase !== "waiting" || !!pendingOpt || timePending;
+  els.setupTime.disabled = timeLocked;
+  els.turnTime.disabled = timeLocked;
+  els.timeHint.textContent = DEMO
+    ? "데모는 1분 고정"
+    : timePending
+    ? "서버에 적용하는 중..."
+    : S.phase === "waiting"
+      ? "현재 비밀 " + shownTimes.setupMin + "분 · 공격 " + shownTimes.turnMin + "분 (입장 전 변경)"
+      : "다음 방에서 다시 설정";
   els.oppName.textContent = S.names.opp || "???";
   els.youName.textContent = S.names.you || myName || "도전자";
   els.oppDot.classList.toggle("on", !!S.oppConnected);
@@ -2429,6 +2498,7 @@ function startOptionChange(kind, value) {
   const current = kind === "digits" ? digits : capacity;
   if (value === current) return;
   pendingOpt = { kind, value };
+  clearTimeRequest();
   if (kind === "digits") digits = value;
   else capacity = value;
   room = genCode();
@@ -2457,6 +2527,41 @@ els.dbtns.forEach((b) => b.addEventListener("click", () => {
 els.pbtns.forEach((b) => b.addEventListener("click", () => {
   startOptionChange("capacity", Number(b.dataset.p));
 }));
+function requestTimes() {
+  if (!S || S.phase !== "waiting" || pendingOpt || timePending) return;
+  const setupMin = Number(els.setupTime.value);
+  const turnMin = Number(els.turnTime.value);
+  if (
+    !Number.isInteger(setupMin) ||
+    !Number.isInteger(turnMin) ||
+    setupMin < 1 ||
+    setupMin > 5 ||
+    turnMin < 1 ||
+    turnMin > 5
+  ) {
+    return;
+  }
+  if (setupMin === (S.setupMin || 1) && turnMin === (S.turnMin || 1)) return;
+  timePending = true;
+  timeDesired = { setupMin, turnMin };
+  els.setupTime.disabled = true;
+  els.turnTime.disabled = true;
+  els.timeHint.textContent = "서버에 적용하는 중...";
+  send({ t: "settings", setupMin, turnMin });
+  sfx.click();
+  vibrate(12);
+  clearTimeout(timeTimer);
+  timeTimer = setTimeout(() => {
+    if (!timePending) return;
+    timeTimer = null;
+    timePending = false;
+    timeDesired = null;
+    if (S) render();
+    toast("시간 설정을 적용하지 못했어요", "err");
+  }, 4000);
+}
+els.setupTime.addEventListener("change", requestTimes);
+els.turnTime.addEventListener("change", requestTimes);
 
 function syncMute() {
   els.mute.textContent = AS.muted ? "♪ OFF" : "♪ ON";
@@ -2496,6 +2601,7 @@ function doLeave() {
   prevS = null;
   baseline = true;
   pendingOpt = null;
+  clearTimeRequest();
   resultDeferred = false;
   mySeat = null;
   turnDeadline = 0;

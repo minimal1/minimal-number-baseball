@@ -161,6 +161,40 @@ test('Room starts the setup clock on second join and pauses it on disconnect', (
   }
 });
 
+test('Room waiting settings apply custom phase times and lock after start', () => {
+  const room = new Room({}, {});
+  try {
+    const ws0 = fakeWs();
+    room.onJoin(ws0, { pid: 'player0', name: 'A' }, 4, 2);
+    assert.equal(room.game.phase, 'waiting');
+
+    room.onSettings(ws0, { setupMin: 3, turnMin: 5 });
+    assert.equal(room.game.setupMs, 180_000);
+    assert.equal(room.game.turnMs, 300_000);
+    let state = ws0.sent.filter((m) => m.t === 'state').at(-1);
+    assert.equal(state.setupMin, 3);
+    assert.equal(state.turnMin, 5);
+
+    room.onSettings(ws0, { setupMin: 0, turnMin: 6 });
+    assert.ok(ws0.sent.some((m) => m.t === 'error' && m.code === 'invalid'));
+
+    const ws1 = fakeWs();
+    room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4, 2);
+    assert.equal(room.game.phase, 'setup');
+    assert.equal(room.game.setupMs, 180_000);
+    assert.equal(room.game.turnMs, 300_000);
+
+    room.onSettings(ws1, { setupMin: 1, turnMin: 1 });
+    assert.ok(ws1.sent.some((m) => m.t === 'error' && m.code === 'phase'));
+    assert.equal(room.game.setupMs, 180_000);
+    assert.equal(room.game.turnMs, 300_000);
+    state = ws1.sent.filter((m) => m.t === 'state').at(-1);
+    assert.ok(state.turnLeftMs > 180_000 - 2000);
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
 test('Room starts a fresh setup clock after both players rematch', () => {
   const { room, ws0, ws1 } = playingRoom();
   try {

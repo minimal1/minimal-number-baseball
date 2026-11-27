@@ -13,7 +13,9 @@ import {
   applyGuess,
   makeAutoGuess,
   resetForRematch,
+  setTimes,
   viewFor,
+  SETUP_MS,
   TURN_MS,
 } from '../src/game.js';
 
@@ -41,9 +43,11 @@ const VIEW_KEYS = [
   'rematchOpp',
   'rematchYou',
   'result',
+  'setupMin',
   'target',
   'theirs',
   'turnLeftMs',
+  'turnMin',
   'turnSeat',
   'winnerSeat',
 ];
@@ -141,6 +145,8 @@ test('createGame starts waiting with empty state', () => {
   assert.deepEqual(createGame(4), {
     digits: 4,
     capacity: 2,
+    setupMs: SETUP_MS,
+    turnMs: TURN_MS,
     phase: 'waiting',
     secrets: [null, null],
     hist: [[], []],
@@ -157,6 +163,34 @@ test('createGame starts waiting with empty state', () => {
     leftSeat: null,
     rematch: [false, false],
   });
+});
+
+test('createGame keeps phase times within one to five minutes', () => {
+  const custom = createGame(4, 2, 180_000, 300_000);
+  assert.equal(custom.setupMs, 180_000);
+  assert.equal(custom.turnMs, 300_000);
+
+  const low = createGame(4, 2, 1, 0);
+  assert.equal(low.setupMs, 60_000);
+  assert.equal(low.turnMs, 60_000);
+
+  const high = createGame(4, 2, 999_999, 301_000);
+  assert.equal(high.setupMs, 300_000);
+  assert.equal(high.turnMs, 300_000);
+});
+
+test('setTimes updates waiting rooms and rejects invalid or started rooms', () => {
+  const game = createGame(4);
+  assert.deepEqual(setTimes(game, 3, 5), { ok: true });
+  assert.equal(game.setupMs, 180_000);
+  assert.equal(game.turnMs, 300_000);
+
+  assert.deepEqual(setTimes(game, 0, 4), { ok: false, error: 'invalid' });
+  assert.deepEqual(setTimes(game, 2, 6), { ok: false, error: 'invalid' });
+  assert.deepEqual(setTimes(game, 2.5, 3), { ok: false, error: 'invalid' });
+
+  game.phase = 'setup';
+  assert.deepEqual(setTimes(game, 1, 1), { ok: false, error: 'phase' });
 });
 
 test('setSecret enforces phase, duplicates and validity', () => {
@@ -205,6 +239,19 @@ test('turn deadlines start and reset to 60 seconds, then clear when over', () =>
   assert.deepEqual(applyGuess(game, 1, '9876', { now: 11000 }), { ok: true });
   assert.equal(game.phase, 'over');
   assert.equal(game.turnEndsAt, null);
+});
+
+test('custom attack time is used for every turn deadline', () => {
+  const game = createGame(4, 2, 120_000, 180_000);
+  game.phase = 'setup';
+  setSecret(game, 0, '1357');
+  setSecret(game, 1, '2468');
+  const started = Date.now();
+  startPlaying(game, () => 0, started);
+  assert.equal(game.turnEndsAt, started + 180_000);
+
+  assert.deepEqual(applyGuess(game, 0, '0123', { now: 5000 }), { ok: true });
+  assert.equal(game.turnEndsAt, 185_000);
 });
 
 test('auto guesses are marked on the record without changing normal records', () => {

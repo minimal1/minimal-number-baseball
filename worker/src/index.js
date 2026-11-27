@@ -9,9 +9,8 @@ import {
   makeAutoGuess,
   randomSecret,
   resetForRematch,
+  setTimes,
   viewFor,
-  SETUP_MS,
-  TURN_MS,
 } from './game.js';
 
 const ROOM_RE = /^[A-Z0-9]{4,8}$/;
@@ -111,6 +110,9 @@ export class Room {
         return;
       case 'rematch':
         this.onRematch(ws);
+        return;
+      case 'settings':
+        this.onSettings(ws, msg);
         return;
       case 'leave':
         this.onLeave(ws);
@@ -302,6 +304,20 @@ export class Room {
     this.broadcast();
   }
 
+  onSettings(ws, msg) {
+    const player = this.playerFor(ws);
+    if (!player) {
+      this.sendError(ws, 'invalid');
+      return;
+    }
+    const res = setTimes(this.game, msg.setupMin, msg.turnMin);
+    if (!res.ok) {
+      this.sendError(ws, res.error);
+      return;
+    }
+    this.broadcast();
+  }
+
   onLeave(ws) {
     const pid = this.byWs.get(ws);
     if (!pid) return;
@@ -406,10 +422,10 @@ export class Room {
     if (this.game.turn === seat) {
       this.game.turn = this.nextAliveSeat(seat);
       this.game.target = null;
-      this.game.turnEndsAt = Date.now() + TURN_MS;
+      this.game.turnEndsAt = Date.now() + this.game.turnMs;
     } else if (this.game.target === seat) {
       this.game.target = null;
-      this.game.turnEndsAt = Date.now() + TURN_MS;
+      this.game.turnEndsAt = Date.now() + this.game.turnMs;
     }
     this.syncTurnTimer();
   }
@@ -439,6 +455,8 @@ export class Room {
 
   prepareWaitingRoom() {
     this.clearTurnTimer();
+    const setupMs = this.game.setupMs;
+    const turnMs = this.game.turnMs;
     for (const [pid, player] of [...this.players]) {
       if (player.left) {
         this.clearDisconnectTimer(pid);
@@ -451,7 +469,7 @@ export class Room {
       return;
     }
     const capacity = this.game.capacity;
-    this.game = createGame(this.digits, capacity);
+    this.game = createGame(this.digits, capacity, setupMs, turnMs);
     this.game.phase = 'waiting';
   }
 
@@ -484,7 +502,7 @@ export class Room {
       return;
     }
     if (reset || !this.game.turnEndsAt) {
-      this.game.turnEndsAt = Date.now() + (phase === 'setup' ? SETUP_MS : TURN_MS);
+      this.game.turnEndsAt = Date.now() + (phase === 'setup' ? this.game.setupMs : this.game.turnMs);
     }
     this.scheduleTurnTimer();
   }

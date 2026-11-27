@@ -1,5 +1,7 @@
 export const TURN_MS = 60_000;
 export const SETUP_MS = 60_000;
+export const PHASE_MIN_MS = 60_000;
+export const PHASE_MAX_MS = 300_000;
 export const MAX_CAPACITY = 4;
 
 export function isValidNum(num, digits) {
@@ -34,11 +36,18 @@ export function isValidLocks(locks, digits) {
   return true;
 }
 
-export function createGame(digits, capacity = 2) {
+function clampPhaseMs(value, fallback) {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(PHASE_MAX_MS, Math.max(PHASE_MIN_MS, Math.round(value)));
+}
+
+export function createGame(digits, capacity = 2, setupMs = SETUP_MS, turnMs = TURN_MS) {
   const cap = capacity >= 2 && capacity <= MAX_CAPACITY ? capacity : 2;
   return {
     digits,
     capacity: cap,
+    setupMs: clampPhaseMs(setupMs, SETUP_MS),
+    turnMs: clampPhaseMs(turnMs, TURN_MS),
     phase: 'waiting',
     secrets: Array(cap).fill(null),
     hist: Array.from({ length: cap }, () => []),
@@ -55,6 +64,23 @@ export function createGame(digits, capacity = 2) {
     leftSeat: null,
     rematch: Array(cap).fill(false),
   };
+}
+
+export function setTimes(game, setupMin, turnMin) {
+  if (game.phase !== 'waiting') return { ok: false, error: 'phase' };
+  if (
+    !Number.isInteger(setupMin) ||
+    !Number.isInteger(turnMin) ||
+    setupMin < 1 ||
+    setupMin > 5 ||
+    turnMin < 1 ||
+    turnMin > 5
+  ) {
+    return { ok: false, error: 'invalid' };
+  }
+  game.setupMs = setupMin * 60_000;
+  game.turnMs = turnMin * 60_000;
+  return { ok: true };
 }
 
 export function setSecret(game, seat, num) {
@@ -118,7 +144,7 @@ export function startPlaying(game, rand = Math.random, now = Date.now()) {
   game.turn = game.firstSeat;
   game.target = null;
   game.phase = 'playing';
-  game.turnEndsAt = now + TURN_MS;
+  game.turnEndsAt = now + game.turnMs;
   return game;
 }
 
@@ -198,12 +224,12 @@ export function applyGuess(game, seat, num, opts = {}) {
       } else {
         game.turn = nextAlive(game, seat);
         game.target = null;
-        game.turnEndsAt = now + TURN_MS;
+        game.turnEndsAt = now + game.turnMs;
       }
     } else {
       game.turn = nextAlive(game, seat);
       game.target = null;
-      game.turnEndsAt = now + TURN_MS;
+      game.turnEndsAt = now + game.turnMs;
     }
     game.hist[seat].push(entry);
     game.log.push(feedEntry);
@@ -233,7 +259,7 @@ export function applyGuess(game, seat, num, opts = {}) {
     game.turn = 1 - seat;
   }
 
-  game.turnEndsAt = game.phase === 'playing' ? now + TURN_MS : null;
+  game.turnEndsAt = game.phase === 'playing' ? now + game.turnMs : null;
   return { ok: true };
 }
 
@@ -266,6 +292,8 @@ export function viewFor(game, seat, players, now = Date.now()) {
     phase: game.phase,
     digits: game.digits,
     capacity: cap,
+    setupMin: Math.round(game.setupMs / 60_000),
+    turnMin: Math.round(game.turnMs / 60_000),
     names: { you: base.name, opp: cap === 2 ? opp.name : null },
     oppConnected: cap === 2 ? !!opp.connected : false,
     mySecret: game.secrets[seat],

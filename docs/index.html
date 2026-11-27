@@ -1108,7 +1108,7 @@ button{font-family:inherit}
     </div>
     <div class="lobbyTitle">숫자야구</div>
     <div class="lobbyEn">NUMBER BASEBALL</div>
-    <div class="lobbySub">친구와 1대1 · 4인 생존전</div>
+    <div class="lobbySub">친구와 1대1 · 3·4인 생존전</div>
     <div class="onlinePill"><span class="onlineLamp"></span>현재 <b id="lobbyOnline">-</b>명 게임 중</div>
     <label class="lobbyField">
       <span class="lobbyLabel">닉네임</span>
@@ -1153,6 +1153,7 @@ button{font-family:inherit}
     </div>
     <div class="dtoggle" id="pToggle">
       <button class="dbtn pbtn" data-p="2" type="button">2인</button>
+      <button class="dbtn pbtn" data-p="3" type="button">3인</button>
       <button class="dbtn pbtn" data-p="4" type="button">4인</button>
     </div>
     <div class="timeSettings" id="timeSettings">
@@ -1302,7 +1303,8 @@ const COLORS = ["#94b0c2","#41a6f6","#38b764","#ef7d57","#e8465a","#ffcd75","#a7
 const CONF_COLORS = ["#ffcd75","#e8465a","#41a6f6","#a7f070","#f4f4f4","#ef7d57"];
 
 let digits = QS.get("d") === "3" ? 3 : 4;
-let capacity = QS.get("p") === "4" ? 4 : 2;
+const capRaw = Number(QS.get("p"));
+let capacity = capRaw >= 2 && capRaw <= 4 ? capRaw : 2;
 const inviteRaw = (QS.get("room") || "").toUpperCase();
 let pendingInvite = /^[A-Z0-9]{4,8}$/.test(inviteRaw) ? inviteRaw : "";
 let room = pendingInvite;
@@ -1941,7 +1943,7 @@ function connect() {
   const gen = ++wsGen;
   let sock;
   try {
-    sock = DEMO ? (capacity === 4 ? new MockWS4() : new MockWS()) : new WebSocket(u);
+    sock = DEMO ? (capacity > 2 ? new MockWS4(capacity) : new MockWS()) : new WebSocket(u);
   } catch (e) {
     scheduleReconnect();
     return;
@@ -2507,6 +2509,7 @@ function render4Roster() {
   els.vsRow.classList.toggle("hidden", capacity > 2 || !inRoom);
   els.roster.classList.toggle("hidden", capacity <= 2 || !inRoom);
   if (capacity <= 2) return;
+  els.roster.style.gridTemplateColumns = "repeat(" + capacity + ",minmax(0,1fr))";
   els.roster.innerHTML = "";
   for (const p of S.players || []) {
     const pickable = canPickTarget(p);
@@ -2566,9 +2569,9 @@ function updateTargetRow() {
   }
 }
 function renderWait() {
-  els.waitTitle.textContent = capacity > 2 ? "친구와 4인 숫자야구" : "친구와 1대1 숫자야구";
+  els.waitTitle.textContent = capacity > 2 ? "친구와 " + capacity + "인 숫자야구" : "친구와 1대1 숫자야구";
   els.waitDesc.innerHTML = capacity > 2
-    ? "4명이 모이면 게임 시작!<br>링크를 친구에게 보내세요"
+    ? capacity + "명이 모이면 게임 시작!<br>링크를 친구에게 보내세요"
     : "친구가 입장하면<br>게임 시작을 눌러주세요";
   els.waitNames.innerHTML = "";
   for (let i = 0; i < capacity; i++) {
@@ -3749,7 +3752,8 @@ class MockWS {
 }
 
 class MockWS4 {
-  constructor() {
+  constructor(capacity = 4) {
+    this.cap = capacity === 3 ? 3 : 4;
     this.readyState = 0;
     this.onopen = null;
     this.onmessage = null;
@@ -3787,21 +3791,21 @@ class MockWS4 {
     clearTimeout(this.turnTimer);
     this.turnTimer = null;
     this.turnEndsAt = 0;
-    this.names = ["나", "CPU 1", "CPU 2", "CPU 3"];
+    this.names = Array.from({ length: this.cap }, (_, i) => (i === 0 ? "나" : "CPU " + i));
     this.joined = 1;
     this.phase = "waiting";
-    this.secrets = [null, null, null, null];
-    this.secretSet = [false, false, false, false];
-    this.alive = [true, true, true, true];
-    this.hist = [[], [], [], []];
+    this.secrets = Array(this.cap).fill(null);
+    this.secretSet = Array(this.cap).fill(false);
+    this.alive = Array(this.cap).fill(true);
+    this.hist = Array.from({ length: this.cap }, () => []);
     this.feed = [];
     this.locks = Array(digits).fill(null);
     this.first = null;
     this.turn = null;
     this.target = null;
     this.winnerSeat = null;
-    this.rematch = [false, false, false, false];
-    this.cpuAttacks = [0, 0, 0, 0];
+    this.rematch = Array(this.cap).fill(false);
+    this.cpuAttacks = Array(this.cap).fill(0);
   }
   clearTurn() {
     clearTimeout(this.turnTimer);
@@ -3816,7 +3820,7 @@ class MockWS4 {
   }
   onTimeout() {
     if (this.phase === "setup") {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < this.cap; i++) {
         if (!this.secretSet[i]) {
           this.secrets[i] = randNum(digits);
           this.secretSet[i] = true;
@@ -3828,7 +3832,7 @@ class MockWS4 {
     if (this.phase !== "playing" || this.turn !== 0) return;
     let target = this.target;
     if (target == null || !this.alive[target] || target === 0) {
-      const pool = [1, 2, 3].filter((s) => this.alive[s]);
+      const pool = Array.from({ length: this.cap - 1 }, (_, i) => i + 1).filter((s) => this.alive[s]);
       if (!pool.length) return;
       target = pool[Math.floor(Math.random() * pool.length)];
     }
@@ -3856,8 +3860,8 @@ class MockWS4 {
     return out.join("");
   }
   nextAlive(from) {
-    for (let step = 1; step <= 4; step++) {
-      const seat = (from + step) % 4;
+    for (let step = 1; step <= this.cap; step++) {
+      const seat = (from + step) % this.cap;
       if (this.alive[seat]) return seat;
     }
     return from;
@@ -3865,7 +3869,7 @@ class MockWS4 {
   tryStart() {
     if (this.phase !== "setup" || !this.secretSet.every(Boolean)) return;
     this.phase = "playing";
-    this.first = Math.floor(Math.random() * 4);
+    this.first = Math.floor(Math.random() * this.cap);
     this.turn = this.first;
     this.target = null;
     this.scheduleTurn();
@@ -3904,7 +3908,7 @@ class MockWS4 {
     this.later(() => {
       if (this.phase !== "playing" || this.turn === 0 || this.turn === null) return;
       const seat = this.turn;
-      const pool = [0, 1, 2, 3].filter((s) => s !== seat && this.alive[s]);
+      const pool = Array.from({ length: this.cap }, (_, i) => i).filter((s) => s !== seat && this.alive[s]);
       if (!pool.length) return;
       const target = pool[Math.floor(Math.random() * pool.length)];
       this.target = target;
@@ -3923,23 +3927,23 @@ class MockWS4 {
       this.myName = m.name;
       this.init();
       this.emitState();
-      this.later(() => { this.joined = 2; this.emitState(); }, 500);
-      this.later(() => { this.joined = 3; this.emitState(); }, 1000);
-      this.later(() => {
-        if (this.phase !== "waiting") return;
-        this.joined = 4;
-        this.emitState();
-      }, 1500);
+      for (let i = 2; i <= this.cap; i++) {
+        this.later(() => {
+          if (this.phase !== "waiting") return;
+          this.joined = i;
+          this.emitState();
+        }, 500 * (i - 1));
+      }
       return;
     }
     if (m.t === "start") {
-      if (this.phase !== "waiting" || this.joined !== 4) return this.err("invalid");
+      if (this.phase !== "waiting" || this.joined !== this.cap) return this.err("invalid");
       this.phase = "setup";
       this.scheduleTurn();
       this.emitState();
       this.later(() => {
         if (this.phase !== "setup") return;
-        for (let i = 1; i < 4; i++) {
+        for (let i = 1; i < this.cap; i++) {
           if (!this.secretSet[i]) {
             this.secrets[i] = randNum(digits);
             this.secretSet[i] = true;
@@ -3993,7 +3997,7 @@ class MockWS4 {
       if (this.rematch[0]) return this.err("already");
       this.rematch[0] = true;
       this.emitState();
-      for (let i = 1; i < 4; i++) {
+      for (let i = 1; i < this.cap; i++) {
         this.later(() => {
           this.rematch[i] = true;
           this.emitState();
@@ -4007,22 +4011,22 @@ class MockWS4 {
   softReset() {
     this.clearTurn();
     this.phase = "setup";
-    this.secrets = [null, null, null, null];
-    this.secretSet = [false, false, false, false];
-    this.alive = [true, true, true, true];
-    this.hist = [[], [], [], []];
+    this.secrets = Array(this.cap).fill(null);
+    this.secretSet = Array(this.cap).fill(false);
+    this.alive = Array(this.cap).fill(true);
+    this.hist = Array.from({ length: this.cap }, () => []);
     this.feed = [];
     this.first = null;
     this.turn = null;
     this.target = null;
     this.winnerSeat = null;
-    this.rematch = [false, false, false, false];
-    this.cpuAttacks = [0, 0, 0, 0];
+    this.rematch = Array(this.cap).fill(false);
+    this.cpuAttacks = Array(this.cap).fill(0);
     this.scheduleTurn();
     this.emitState();
     this.later(() => {
       if (this.phase !== "setup") return;
-      for (let i = 1; i < 4; i++) {
+      for (let i = 1; i < this.cap; i++) {
         this.secrets[i] = randNum(digits);
         this.secretSet[i] = true;
       }
@@ -4031,7 +4035,7 @@ class MockWS4 {
     }, 900);
   }
   emitState() {
-    const players = Array.from({ length: 4 }, (_, i) => ({
+    const players = Array.from({ length: this.cap }, (_, i) => ({
       seat: i,
       name: i < this.joined ? (i === 0 ? this.myName || myName : this.names[i]) : null,
       connected: i < this.joined,
@@ -4046,7 +4050,7 @@ class MockWS4 {
       t: "state",
       phase: this.phase,
       digits,
-      capacity: 4,
+      capacity: this.cap,
       isHost: true,
       names: { you: this.myName || myName, opp: null },
       oppConnected: false,

@@ -74,6 +74,16 @@ function ready4() {
   return game;
 }
 
+function ready3() {
+  const game = createGame(4, 3);
+  game.phase = 'setup';
+  assert.deepEqual(setSecret(game, 0, '1234'), { ok: true });
+  assert.deepEqual(setSecret(game, 1, '5678'), { ok: true });
+  assert.deepEqual(setSecret(game, 2, '9012'), { ok: true });
+  startPlaying(game, () => 0);
+  return game;
+}
+
 test('judge counts strikes and balls', () => {
   assert.deepEqual(judge('1234', '1356'), { s: 1, b: 1 });
   assert.deepEqual(judge('1234', '1234'), { s: 4, b: 0 });
@@ -576,4 +586,43 @@ test('four player feed is chronological and other secrets stay hidden', () => {
   assert.equal(view.feed.length, 2);
   assert.deepEqual(view.feed.map((e) => [e.by, e.target]), [[0, 3], [1, 2]]);
   assert.equal(JSON.stringify(view.players).includes('1234'), false);
+});
+
+test('three player games build three seats and support two knockouts', () => {
+  const game = createGame(4, 3);
+  assert.equal(game.capacity, 3);
+  assert.equal(game.secrets.length, 3);
+  assert.equal(game.hist.length, 3);
+  assert.equal(game.locks.length, 3);
+  assert.deepEqual(game.alive, [true, true, true]);
+
+  const started = ready3();
+  assert.equal(started.firstSeat, 0);
+  assert.deepEqual(applyGuess(started, 0, '5678', { target: 1, now: 5000 }), { ok: true });
+  assert.deepEqual(started.alive, [true, false, true]);
+  assert.equal(started.phase, 'playing');
+  assert.equal(started.turn, 2);
+
+  assert.deepEqual(applyGuess(started, 2, '0123', { target: 0, now: 6000 }), { ok: true });
+  assert.equal(started.turn, 0);
+  assert.deepEqual(applyGuess(started, 0, '9012', { target: 2, now: 7000 }), { ok: true });
+  assert.equal(started.phase, 'over');
+  assert.equal(started.winnerSeat, 0);
+  assert.deepEqual(started.alive, [true, false, false]);
+});
+
+test('three player views keep other secrets hidden and expose the host seat', () => {
+  const game = ready3();
+  const view = viewFor(game, 1, [
+    { name: 'A', connected: true },
+    { name: 'B', connected: true },
+    { name: 'C', connected: true },
+  ], Date.now(), 1);
+  assert.equal(view.names.opp, null);
+  assert.equal(view.oppConnected, false);
+  assert.equal(view.isHost, true);
+  assert.equal(view.players.find((p) => p.seat === 1).isHost, true);
+  assert.equal(view.players.filter((p) => p.isHost).length, 1);
+  assert.equal(JSON.stringify(view).includes('1234'), false);
+  assert.equal(JSON.stringify(view).includes('9012'), false);
 });

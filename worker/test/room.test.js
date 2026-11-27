@@ -318,6 +318,35 @@ test('Room accepts four players and rejects a fifth', () => {
   }
 });
 
+test('Room accepts three players and starts a three player game', () => {
+  const room = new Room({}, {});
+  try {
+    const sockets = [];
+    for (let i = 0; i < 3; i++) {
+      const ws = fakeWs();
+      sockets.push(ws);
+      room.onJoin(ws, { pid: 'player' + i, name: 'P' + i }, 4, 3);
+    }
+    assert.equal(room.players.size, 3);
+    assert.equal(room.game.capacity, 3);
+    assert.equal(room.game.phase, 'waiting');
+
+    const state = sockets[2].sent.filter((m) => m.t === 'state').at(-1);
+    assert.equal(state.capacity, 3);
+    assert.equal(state.players.length, 3);
+
+    room.onStart(sockets[0]);
+    assert.equal(room.game.phase, 'setup');
+
+    const fourth = fakeWs();
+    room.onJoin(fourth, { pid: 'player3', name: 'E' }, 4, 3);
+    assert.equal(room.players.size, 3);
+    assert.ok(fourth.sent.some((m) => m.t === 'error' && m.code === 'full'));
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
 test('Room four player setup timeout fills every missing secret', async () => {
   const room = new Room({}, {});
   try {

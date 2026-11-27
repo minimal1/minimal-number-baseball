@@ -1477,8 +1477,8 @@ function onState(st) {
         if (!before?.connected && p.connected && before?.name && prevS.phase !== "waiting") toast(p.name + " 돌아왔어요", "");
       }
     } else {
-      if (prevS.oppConnected && !st.oppConnected && st.phase !== "waiting") toast("상대 연결이 끊겼어요", "err");
-      if (!prevS.oppConnected && st.oppConnected && prevS.phase !== "waiting") toast("상대가 돌아왔어요", "");
+      if (prevS.oppConnected && !st.oppConnected && st.phase !== "waiting" && st.phase !== "over") toast("상대 연결이 끊겼어요", "err");
+      if (!prevS.oppConnected && st.oppConnected && prevS.phase !== "waiting" && prevS.phase !== "over") toast("상대가 돌아왔어요", "");
     }
     if (!prevS.myTurn && st.myTurn) sfx.turn();
   } else {

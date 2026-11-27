@@ -30,13 +30,12 @@
   --cyan:#73eff7;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0}
-html{overscroll-behavior-y:none}
+html,body{margin:0;padding:0;height:100%;overflow:hidden}
+html{overscroll-behavior:none}
 body{
   background:var(--bg);
   color:#f4f4f4;
   font-family:'Galmuri11','Press Start 2P',monospace;
-  overflow-x:hidden;
   user-select:none;
   -webkit-user-select:none;
   touch-action:manipulation;
@@ -45,8 +44,9 @@ button{font-family:inherit}
 #bg{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;display:block}
 #app{
   position:relative;z-index:2;max-width:480px;margin:0 auto;
-  padding:10px 12px calc(86px + env(safe-area-inset-bottom));
-  display:flex;flex-direction:column;gap:10px;min-height:100dvh;
+  padding:10px 12px calc(58px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:10px;
+  width:100%;height:100dvh;min-height:0;overflow:hidden;
 }
 .panel{
   background:linear-gradient(180deg,var(--panel2),var(--panel));
@@ -74,7 +74,10 @@ button{font-family:inherit}
 .dot{width:14px;height:14px;border-radius:4px;border:2px solid var(--dark);background:var(--red);margin-left:auto;flex:0 0 auto}
 .dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
 #waitPanel{padding:20px 14px 18px;text-align:center;display:none}
-#waitPanel.show{display:block;animation:risein .35s}
+#waitPanel.show{
+  display:block;flex:1 1 0;min-height:0;overflow-y:auto;
+  overscroll-behavior:contain;animation:risein .35s;
+}
 .waitTop{font-size:13px;color:var(--muted);letter-spacing:1px}
 .bigcode{
   font-family:'Press Start 2P';font-size:clamp(24px,8vw,32px);letter-spacing:6px;
@@ -189,9 +192,9 @@ button{font-family:inherit}
 @keyframes clockblink{
   50%{box-shadow:0 0 0 2px rgba(232,70,90,.8),0 0 16px rgba(232,70,90,.6);transform:scale(1.06)}
 }
-#table{display:flex;gap:8px;align-items:flex-start;flex:1 0 auto;min-height:0}
+#table{display:flex;gap:8px;align-items:stretch;flex:1 1 0;min-height:0}
 .oppPanel{
-  width:clamp(86px,22vw,98px);flex:0 0 auto;min-height:100px;
+  width:clamp(86px,22vw,98px);flex:0 0 auto;min-height:0;
   display:flex;flex-direction:column;gap:6px;
   padding:7px 6px 8px;border-radius:12px;
   background:linear-gradient(180deg,#2b3249,#252c41);
@@ -207,7 +210,7 @@ button{font-family:inherit}
   box-shadow:0 0 6px rgba(232,70,90,.65);flex:0 0 auto;
 }
 .railCount{margin-left:auto;font-size:9px;color:var(--dim);flex:0 0 auto}
-.railList{display:flex;flex-direction:column;gap:3px;min-height:0;overflow-y:auto;max-height:156px}
+.railList{display:flex;flex-direction:column;gap:3px;min-height:0;flex:1 1 auto;overflow-y:auto}
 .railEmpty{margin:auto;padding:10px 0;text-align:center;font-size:10px;color:var(--dim);line-height:1.6}
 .oppPanel.feedRail{box-shadow:inset 0 0 0 2px rgba(255,205,117,.09),0 5px 0 rgba(0,0,0,.5)}
 .oppPanel.feedRail .railHead{border-bottom-color:rgba(255,205,117,.24)}
@@ -244,7 +247,7 @@ button{font-family:inherit}
 .obdg.ko{background:var(--red2)}
 .obdg.auto{background:#5d275d}
 .myPanel{
-  flex:1;min-width:0;height:clamp(150px,22vh,190px);
+  flex:1;min-width:0;min-height:0;
   display:flex;flex-direction:column;gap:5px;
   padding:8px;border-radius:14px;
   background:linear-gradient(180deg,#3f4b68,#333c57 60%,#2f3851);
@@ -336,7 +339,7 @@ button{font-family:inherit}
 .card.small:first-child{margin-left:0}
 .card.small .rank{font-size:9px}
 .card.small .pip{display:none}
-#playPanel{display:flex;flex-direction:column;margin-top:auto}
+#playPanel{display:flex;flex-direction:column;flex:0 0 auto;margin-top:auto}
 .targetRow{display:flex;align-items:center;justify-content:center;gap:7px;padding:4px 0 0;font-size:11px;color:var(--muted)}
 .targetRow .targetLabel{color:var(--dim)}
 .targetRow .targetName{
@@ -767,16 +770,87 @@ button{font-family:inherit}
   .oppPanel{width:84px}
   .myrow .card.small{width:22px;margin-left:-6px}
 }
-@media (max-height:720px){
-  #app{padding-bottom:calc(70px + env(safe-area-inset-bottom));gap:8px}
-  .hand{padding-top:16px;min-height:100px}
-  .myPanel{min-height:136px}
-  .oppPanel{min-height:92px}
-  .pcard{padding:6px 5px}
-  .slots{padding:2px 0}
-  .btn-main{padding:11px;font-size:15px}
-  #waitPanel{padding:14px 12px}
-  .bigcode{font-size:24px;margin:10px 0 8px}
+@media (max-height:760px){
+  #app{padding:8px 12px calc(52px + env(safe-area-inset-bottom));gap:6px}
+  .hdr{gap:6px}
+  .chip-room{padding:5px 8px}
+  .pcard{padding:5px;gap:2px}
+  .pcard .chip{padding:1px 5px;font-size:9px}
+  .pcard .nm{font-size:12px}
+  .pcard .st{font-size:10px;min-height:12px}
+  .vsrow{gap:6px}
+  .vsBadge{font-size:12px}
+  .roster4{gap:4px}
+  .pcard4{min-height:62px;padding:4px 3px;gap:1px}
+  .pcard4 .chip{padding:1px 4px;font-size:8px}
+  .pcard4 .p4name{font-size:10px}
+  .pcard4 .p4st{font-size:8px;min-height:10px}
+  .pcard4 .p4dot{width:5px;height:5px}
+  #turnBanner{font-size:13px;min-height:20px;padding:2px}
+  .turnClock{font-size:7px;padding:3px 5px;gap:3px}
+  .turnClock .tcSec{font-size:9px}
+  .myPanel{padding:6px;gap:4px}
+  .fieldHead{padding-bottom:3px}
+  .myList{gap:3px}
+  .myrow{padding:4px}
+  .hand{padding:9px 0 2px;gap:6px 8px}
+  .hand .card{width:clamp(36px,10.5vw,42px)}
+  .slots{padding:6px 0 2px;gap:8px}
+  .slot{width:clamp(36px,11vw,44px)}
+  .btn-main{padding:9px;margin-top:5px;font-size:15px}
+  .btn-main.pitch{font-size:13px}
+  .mySecretRow{padding:4px 0 0}
+  .preHintMain{font-size:9px;padding:2px 0 0}
+  #resultPanel{padding:10px 8px}
+  .resTitle{margin:2px 0 6px}
+  .oppSecretRow{margin:6px 0 8px}
+  #waitPanel{padding:12px 12px 14px}
+  .bigcode{font-size:23px;margin:8px 0 5px}
+  .waitDesc{font-size:11px;line-height:1.45}
+  .waitNames{margin-top:7px}
+  .waitDots{margin:7px 0 2px}
+  .dtoggle{margin-top:7px}
+  .timeSettings{margin-top:7px}
+  .timeHint{margin-top:3px}
+  .startBtn{margin-top:7px;padding:8px;font-size:14px}
+  .startHint{margin-top:4px}
+}
+@media (max-height:640px){
+  #app{padding-top:6px;gap:5px}
+  .hdr{gap:4px}
+  .chip-room{gap:5px;padding:4px 6px}
+  .badge-d{padding:5px 6px;font-size:10px}
+  .minibtn{padding:4px 6px;font-size:11px}
+  .dot{width:12px;height:12px}
+  .pcard{padding:4px}
+  .pcard .st{font-size:9px}
+  .pcard4{min-height:56px;padding:3px 2px}
+  .pcard4 .p4name{font-size:9px}
+  #turnBanner{font-size:12px}
+  .myPanel{padding:5px;gap:3px}
+  .fieldTitle{font-size:11px}
+  .fieldCount{font-size:9px}
+  .myrow{padding:3px 4px}
+  .myrow .card.small{width:21px}
+  .mySecretRow{padding:2px 0 0}
+  .mySecretLabel{font-size:10px}
+  .mySecretCards .card.small{width:20px}
+  .hand{padding-top:7px;gap:5px 7px}
+  .hand .card{width:34px}
+  .slots{padding:5px 0 1px}
+  .slot{width:36px}
+  .btn-main{padding:8px;margin-top:4px}
+  #resultPanel{padding:8px 6px}
+  .resNote{font-size:11px;margin-bottom:8px}
+  .rematchState{font-size:10px;margin-top:5px}
+  .bigcode{font-size:21px;margin:6px 0 4px}
+  .waitNames{gap:4px;margin-top:6px}
+  .waitSlot{padding:4px 6px}
+  .waitDots{display:none}
+  .dtoggle{gap:6px;margin-top:6px}
+  .dbtn{padding:5px 10px}
+  .timeSettings{gap:6px;margin-top:6px}
+  .timeField{padding:4px 6px}
 }
 </style>
 </head>
@@ -1916,8 +1990,9 @@ function canPickTarget(p) {
 }
 function render4Roster() {
   if (!S) return;
-  els.vsRow.classList.toggle("hidden", capacity > 2);
-  els.roster.classList.toggle("hidden", capacity <= 2);
+  const inRoom = S.phase !== "waiting";
+  els.vsRow.classList.toggle("hidden", capacity > 2 || !inRoom);
+  els.roster.classList.toggle("hidden", capacity <= 2 || !inRoom);
   if (capacity <= 2) return;
   els.roster.innerHTML = "";
   for (const p of S.players || []) {

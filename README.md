@@ -10,12 +10,17 @@ WebAudio 합성음)로 만들었다.
 - 4인: 왼쪽에 `공유 전적` 피드, 가운데에 내 공격 기록, 위에 4인 로스터를 보여준다.
 - 공격 제출은 `PITCH!`. 상대의 공격은 `INCOMING!` 경고와 피격 연출로 구분한다.
 - 추측 슬롯 위의 자물쇠를 누르면 그 숫자를 고정해 다음 투구에도 같은 자리에 남길 수 있다.
-- 비밀 선택과 매 턴은 서버가 관리하는 60초. 마지막 10초는 빨갛게 경고한다.
+- 방을 만들 때 비밀 선택 시간과 공격 시간을 각각 1~5분으로 정할 수 있다. 기본은 1분이다.
+- 비밀 선택과 매 턴은 서버가 관리하는 제한 시간. 마지막 10초는 빨갛게 경고한다.
   시간을 넘기면 고정한 자리는 유지한 채 나머지 칸만 랜덤으로 채운 자동 PITCH가 나간다.
+- 상대 공격 연출 중에도 오버레이 하단에서 다음 공격 카드를 미리 고를 수 있다.
+- 내 공격 기록은 패널 안에서 스크롤되고, 선택한 슬롯 카드를 누르면 그 자리만 비워진다.
 - 방을 나가면 즉시 기권 처리되고, 연결이 끊기면 15초 유예 후 기권 처리된다.
   유예 안에 같은 pid로 돌아오면 타이머와 판이 그대로 재개된다.
 - 공격 결과와 최종 결과는 별도 오버레이로 나눠서 보여준다.
 - 지원 기기에서는 카드 선택, 피격, STRIKE/BALL, 승패에 맞춰 짧게 진동한다.
+  Firefox 129+와 데스크톱처럼 Vibration API가 없거나 진동 하드웨어가 없는 환경에서는
+  화면 흔들림·번쩍임으로 대체된다.
 
 ## 구성
 
@@ -38,9 +43,10 @@ baseball/
 - 0~9 카드 중 중복 없이 3장 또는 4장을 비밀 숫자로 정한다.
   방 생성자가 자릿수를 정하고 `?d=3|4`로 공유된다.
 - 숫자와 위치가 같으면 S, 숫자만 같으면 B, 하나도 없으면 OUT.
-- 각 턴은 60초. 마지막 10초는 빨간 경고가 뜨고, 시간 초과 시 서버가 자동 PITCH를 던진다.
+- 대기방에서 비밀 선택 시간과 각 턴 시간을 각각 1~5분으로 설정한다. 기본은 1분이다.
+  마지막 10초는 빨간 경고가 뜨고, 시간 초과 시 서버가 자동 PITCH를 던진다.
   - 고정(lock)한 숫자와 자리는 자동 PITCH에도 그대로 유지된다.
-  - 비밀 숫자 선택도 60초. 시간 초과 시 아직 고르지 않은 비밀 숫자를 서버가 랜덤으로 채운다.
+  - 비밀 숫자 선택도 같은 제한 시간. 시간 초과 시 아직 고르지 않은 비밀 숫자를 서버가 랜덤으로 채운다.
   - 두 사람 모두 비밀 숫자를 정하면 남은 시간과 관계없이 바로 대전이 시작된다.
   - 진행에 필요한 플레이어의 연결이 끊기면 타이머는 멈추고, 15초 안에 돌아오면 재개한다.
   - 15초가 지나면 해당 플레이어는 기권 처리된다.
@@ -97,7 +103,7 @@ python3 -m http.server 8000
 - `?demo=1` 로 열면 서버 없이 1대1 CPU와 대전하며 UI/연출을 확인할 수 있다.
 - `?demo=1&p=4` 는 나 1명 + CPU 3명으로 4인 생존전을 체험한다.
 - `WORKER_URL`이 비어 있고 localhost가 아닌 경우에도 자동으로 데모 모드로 동작한다.
-- 데모에서도 비밀 선택/턴 60초 타이머와 락을 유지하는 자동 PITCH가 동작한다.
+- 데모에서도 비밀 선택/턴 1분 타이머와 락을 유지하는 자동 PITCH가 동작한다.
 
 ## 배포
 
@@ -165,6 +171,7 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 | C→S | `{t:"target",target}` — 4인전에서 공격할 좌석(0~3) |
 | C→S | `{t:"guess",num,target?,locks?}` — 4인전은 `target` 필수, `locks`는 선택 |
 | C→S | `{t:"locks",locks}` — 슬롯별 `null` 또는 숫자 문자열 |
+| C→S | `{t:"settings",setupMin,turnMin}` — 대기방에서 비밀/공격 시간을 1~5분으로 설정 |
 | C→S | `{t:"rematch"}` |
 | C→S | `{t:"leave"}` — 방에서 나가고 진행 중이면 기권 |
 | C→S | `{t:"ping"}` |
@@ -172,12 +179,13 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 | S→C | `{t:"error",code}` — `full`, `invalid`, `not_your_turn`, `phase`, `already` |
 | S→C | `{t:"pong"}` |
 
-`state` 공통 필드: `phase`, `digits`, `capacity`, `mySecret`, `myTurn`, `iAmFirst`,
+`state` 공통 필드: `phase`, `digits`, `capacity`, `setupMin`, `turnMin`, `mySecret`, `myTurn`, `iAmFirst`,
 `mine[]`, `feed[]`, `players[]`, `target`, `turnSeat`, `winnerSeat`,
 `rematchYou`, `myRematch`, `rematchCount`, `result{winner,oppSecret,reason,leftSeat,leftName}`,
 `turnLeftMs` (setup/playing 남은 ms, 연결 끊김/비진행 시 `null`).
 
 - `players[]`: `{seat,name,connected,alive,left,secretSet,isMe,isTurn,rematch,graceLeftMs}`
+- `setupMin`/`turnMin`: 대기방에서 정한 비밀 선택/공격 제한 시간(분, 1~5)
 - `feed[]`: `{by,target,num,s,b,auto?,ko?}` — 좌석 기준 시간순 공유 전적
 - `target`: 현재 차례 플레이어가 지목한 좌석. 아직 없으면 `null`
 - `turnSeat`: 현재 공격 차례 좌석. 게임 종료 시 `null`
@@ -212,9 +220,9 @@ cd worker
 npm test
 ```
 
-`node:test` 기반 44개 테스트가 1대1/4인 판정, 지목과 즉시 탈락, 최후 생존자,
+`node:test` 기반 48개 테스트가 1대1/4인 판정, 지목과 즉시 탈락, 최후 생존자,
 마지막 기회/무승부, 재대결 초기화, 시점별 state, 상대 비밀 비노출,
-비밀 선택/턴 60초 타이머와 락 유지 자동 투구, 4인실 정원 초과,
+1~5분 비밀 선택/턴 타이머와 락 유지 자동 투구, 4인실 정원 초과,
 나가기/끊김 기권과 재접속 유예 취소를 검사한다.
 
 ## 참고

@@ -311,9 +311,12 @@ button{font-family:inherit}
   font-family:'Press Start 2P';font-size:6px;color:var(--c,#555);opacity:.85;
 }
 .card .pip.b{top:auto;left:auto;bottom:3px;right:5px;transform:rotate(180deg)}
-.hand{display:flex;justify-content:center;align-items:flex-end;padding:24px 2px 6px;min-height:118px}
-.hand .card{margin-left:-10px}
-.hand .card:first-child{margin-left:0}
+.hand{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+  justify-content:center;align-items:center;gap:8px;
+  width:100%;max-width:300px;margin:0 auto;padding:16px 0 4px;min-height:0;
+}
+.hand .card{width:clamp(38px,10.5vw,46px);margin-left:0;justify-self:center}
 #hand:not(.locked) .card:hover{transform:translateY(-16px) rotate(0deg) scale(1.12);z-index:10}
 #hand:not(.locked) .card:active{transform:translateY(-8px) scale(1.02)}
 .card.sel{transform:translateY(-18px) rotate(0deg) scale(1.06);box-shadow:0 10px 0 rgba(0,0,0,.4),0 0 0 3px var(--gold)}
@@ -776,7 +779,7 @@ button{font-family:inherit}
   #roomCode{font-size:11px;letter-spacing:1px}
   .badge-d{padding:6px 5px;font-size:10px}
   .dashBtn{padding:4px 5px;font-size:10px;min-width:32px}
-  .hand .card{margin-left:-11px}
+  .hand .card{margin-left:0}
   .pcard .nm{font-size:12px}
   #turnBanner{font-size:13px}
   .turnClock{font-size:7px;padding:3px 5px;gap:3px}

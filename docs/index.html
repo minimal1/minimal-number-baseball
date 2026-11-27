@@ -300,13 +300,8 @@ button{font-family:inherit}
   bottom:calc(52px + env(safe-area-inset-bottom));
   width:min(456px,calc(100vw - 24px));margin:0;z-index:47;
   box-shadow:inset 0 0 0 2px rgba(255,205,117,.22),0 0 0 3px rgba(18,20,31,.9),0 16px 36px rgba(0,0,0,.55);
-  animation:histOpen .26s ease-out;
 }
 #table.expanded ~ #playPanel{visibility:hidden}
-@keyframes histOpen{
-  from{clip-path:inset(0 0 72% 0 round 14px)}
-  to{clip-path:inset(0 round 14px)}
-}
 .logTabs{
   display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
   gap:4px;flex:0 0 auto;min-width:0;

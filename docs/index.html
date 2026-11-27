@@ -257,6 +257,7 @@ button{font-family:inherit}
 .fieldHead .chip{font-size:9px;padding:2px 6px}
 .fieldTitle{font-size:12px;font-weight:700;color:var(--gold);letter-spacing:1px}
 .fieldCount{margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap}
+.histBtn{padding:2px 6px;font-size:9px;min-width:0;box-shadow:0 2px 0 var(--dark)}
 .myList{
   display:flex;flex-direction:column;gap:5px;min-height:0;flex:1;
   overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
@@ -620,8 +621,8 @@ button{font-family:inherit}
 .pixelInput:focus{border-color:var(--gold)}
 .modal .btn-main{margin-top:0}
 .dashPanel{
-  width:100%;max-width:440px;max-height:82dvh;padding:14px;
-  display:flex;flex-direction:column;gap:10px;text-align:left;
+  width:100%;max-width:440px;max-height:86dvh;padding:14px;
+  display:flex;flex-direction:column;gap:10px;text-align:left;min-width:0;
 }
 .dashHead{display:flex;align-items:center;gap:8px}
 .dashTitle{font-size:13px;color:var(--gold);text-shadow:2px 2px 0 var(--dark);flex:1}
@@ -640,21 +641,27 @@ button{font-family:inherit}
 .dashP .dpName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dashP .dpTag{font-size:9px;color:var(--green);flex:0 0 auto}
 .dashP.out .dpTag{color:var(--red)}
-.dashLabel{font-size:10px;color:var(--dim);padding-top:2px;border-top:2px dashed rgba(148,176,194,.18)}
-.dashList{display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-height:80px;padding-right:2px}
+.dashLabel{
+  font-size:10px;color:var(--dim);padding-top:2px;
+  border-top:2px dashed rgba(148,176,194,.18);
+}
+.dashList{
+  display:flex;flex-direction:column;gap:6px;overflow-y:auto;
+  min-height:80px;min-width:0;padding-right:2px;overscroll-behavior:contain;
+}
 .drow{
-  display:flex;align-items:center;gap:6px;padding:6px 7px;
+  display:flex;align-items:center;gap:7px;padding:7px 8px;min-width:0;
   border-radius:8px;border:2px solid rgba(148,176,194,.16);
-  background:rgba(0,0,0,.14);font-size:10px;
+  background:rgba(0,0,0,.14);font-size:11px;
 }
 .drow:first-child{border-color:rgba(255,205,117,.4);background:rgba(255,205,117,.08)}
 .drow.ko{border-color:rgba(232,70,90,.65);background:rgba(232,70,90,.16)}
-.drow .dwho{width:82px;min-width:0;color:var(--muted);line-height:1.4}
+.drow .dwho{width:88px;min-width:0;color:var(--muted);line-height:1.45}
 .drow .dwho b{color:var(--cyan);font-weight:700}
-.drow .dcards{display:flex}
-.drow .dcards .card.small{width:22px;margin-left:-5px}
+.drow .dcards{display:flex;gap:2px}
+.drow .dcards .card.small{width:clamp(22px,6.5vw,28px);margin-left:0}
 .drow .dcards .card.small:first-child{margin-left:0}
-.drow .dcards .card.small .rank{font-size:8px}
+.drow .dcards .card.small .rank{font-size:clamp(8px,2.4vw,10px)}
 .drow .dres{margin-left:auto;display:flex;gap:2px;flex:0 0 auto}
 .drow .dko{font-family:'Press Start 2P';font-size:7px;color:var(--red);flex:0 0 auto}
 .drow .dauto{font-size:8px;color:var(--red);flex:0 0 auto}
@@ -769,6 +776,14 @@ button{font-family:inherit}
   #table{gap:6px}
   .oppPanel{width:84px}
   .myrow .card.small{width:22px;margin-left:-6px}
+  .dashPanel{padding:12px;gap:8px}
+  .drow{gap:4px;padding:6px}
+  .drow .dwho{width:66px;font-size:9px}
+  .drow .dcards{gap:1px}
+  .drow .dcards .card.small{width:20px}
+  .drow .dres{gap:1px}
+  .drow .dres .bdg{font-size:7px;padding:3px 3px}
+  .drow .dko{font-size:6px}
 }
 @media (max-height:760px){
   #app{padding:8px 12px calc(52px + env(safe-area-inset-bottom));gap:6px}
@@ -946,6 +961,7 @@ button{font-family:inherit}
         <span class="chip you">나</span>
         <span class="fieldTitle">나의 공격</span>
         <span class="fieldCount" id="myHistCount"></span>
+        <button id="histBtn" class="minibtn histBtn" type="button" aria-label="공격 전적 크게 보기">크게</button>
       </div>
       <div class="myList" id="myHist"></div>
       <div class="fieldEmpty" id="myHistEmpty">
@@ -1018,11 +1034,11 @@ button{font-family:inherit}
 <div id="dashModal" class="modalWrap hidden">
   <div class="panel dashPanel">
     <div class="dashHead">
-      <span class="dashTitle">공유 전적 대시보드</span>
+      <span class="dashTitle">공격 전적</span>
       <button id="dashClose" class="minibtn" type="button">닫기</button>
     </div>
     <div class="dashPlayers" id="dashPlayers"></div>
-    <div class="dashLabel">공격 타임라인</div>
+    <div class="dashLabel" id="dashLabel">공격 타임라인</div>
     <div class="dashList" id="dashList"></div>
   </div>
 </div>
@@ -1069,7 +1085,7 @@ const els = {
   oppHist: $("oppHist"), oppHistEmpty: $("oppHistEmpty"), oppHistCount: $("oppHistCount"),
   railTitle: $("railTitle"),
   myHist: $("myHist"), myHistEmpty: $("myHistEmpty"), myHistEmptyMsg: $("myHistEmptyMsg"),
-  myHistCount: $("myHistCount"),
+  myHistCount: $("myHistCount"), histBtn: $("histBtn"),
   play: $("playPanel"), slots: $("slots"), submit: $("submitBtn"), hand: $("hand"),
   mySecretRow: $("mySecretRow"), mySecretCards: $("mySecretCards"),
   preHint: $("preHintMain"),
@@ -1082,7 +1098,7 @@ const els = {
   netBanner: $("netBanner"), netText: $("netText"), netLeave: $("netLeave"),
   loader: $("loader"), loadTitle: $("loadTitle"), loadSub: $("loadSub"), loadRetry: $("loadRetry"),
   toast: $("toast"), dashBtn: $("dashBtn"), dashModal: $("dashModal"), dashClose: $("dashClose"),
-  dashPlayers: $("dashPlayers"), dashList: $("dashList"),
+  dashPlayers: $("dashPlayers"), dashList: $("dashList"), dashLabel: $("dashLabel"),
   targetRow: $("targetRow"), targetName: $("targetName"), targetLabel: $("targetLabel")
 };
 
@@ -1595,7 +1611,6 @@ function onState(st) {
   if (st.capacity && st.capacity !== capacity) {
     capacity = st.capacity;
     syncURL();
-    if (capacity <= 2 && dashOpen) closeDash();
   }
   mySeat = (st.players || []).find((p) => p.isMe)?.seat ?? mySeat;
   if (st.digits && st.digits !== digits) {
@@ -1985,6 +2000,12 @@ function shortName(name, n) {
 function playerAt(seat) {
   return (S && S.players || []).find((p) => p.seat === seat) || null;
 }
+function actorLabel(p) {
+  if (!p) return "?";
+  if (p.isMe) return "나";
+  if (capacity <= 2) return "상대";
+  return shortName(p.name, 4);
+}
 function canPickTarget(p) {
   return capacity > 2 && p && !p.isMe && p.alive && S && S.phase === "playing" && S.myTurn;
 }
@@ -2081,7 +2102,7 @@ function renderWait() {
           : "모두 입장 완료! 시작하세요";
 }
 function renderDash() {
-  if (!dashOpen || !S || capacity <= 2) return;
+  if (!dashOpen || !S) return;
   els.dashPlayers.innerHTML = "";
   for (const p of S.players || []) {
     const row = el("div", "dashP" + (p.isMe ? " me" : "") + (!p.alive ? " out" : ""));
@@ -2092,6 +2113,7 @@ function renderDash() {
   }
   els.dashList.innerHTML = "";
   const feed = S.feed || [];
+  els.dashLabel.textContent = (capacity > 2 ? "공유 공격 타임라인" : "전체 공격 기록") + (feed.length ? " · " + feed.length + "회" : "");
   if (!feed.length) {
     els.dashList.append(el("div", "dashEmpty", "아직 공격 기록이 없어요"));
     return;
@@ -2102,9 +2124,9 @@ function renderDash() {
     const to = playerAt(g.target);
     const row = el("div", "drow" + (g.ko ? " ko" : ""));
     const who = el("div", "dwho");
-    who.append(el("b", null, shortName(by?.name, 5)));
+    who.append(el("b", null, actorLabel(by)));
     who.append(document.createTextNode(" → "));
-    who.append(el("b", null, shortName(to?.name, 5)));
+    who.append(el("b", null, actorLabel(to)));
     row.append(who);
     const cards = el("div", "dcards");
     for (const ch of String(g.num)) cards.append(miniCard(ch));
@@ -2122,7 +2144,7 @@ function renderDash() {
   }
 }
 function openDash() {
-  if (capacity <= 2 || !S) return;
+  if (!S || S.phase === "waiting") return;
   dashOpen = true;
   els.dashModal.classList.remove("hidden");
   renderDash();
@@ -2230,7 +2252,8 @@ function render() {
   const dgLabel = Number.isFinite(digits) ? digits : 4;
   els.room.textContent = room;
   els.digits.textContent = capLabel > 2 ? capLabel + "인·" + dgLabel + "자" : dgLabel + "자리" + (DEMO ? " · DEMO" : "");
-  els.dashBtn.classList.toggle("hidden", capacity <= 2);
+  els.dashBtn.classList.toggle("hidden", S.phase === "waiting");
+  els.histBtn.classList.toggle("hidden", S.phase === "waiting");
   els.waitCode.textContent = room;
   els.wait.classList.toggle("show", S.phase === "waiting");
   renderWait();
@@ -2946,6 +2969,7 @@ els.nameInput.addEventListener("keydown", (e) => {
 });
 els.youName.addEventListener("click", () => openName());
 els.dashBtn.addEventListener("click", openDash);
+els.histBtn.addEventListener("click", openDash);
 els.dashClose.addEventListener("click", closeDash);
 els.dashModal.addEventListener("pointerdown", (e) => {
   if (e.target === els.dashModal) closeDash();

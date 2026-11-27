@@ -322,6 +322,14 @@ button{font-family:inherit}
 .card.sel{transform:translateY(-18px) rotate(0deg) scale(1.06);box-shadow:0 10px 0 rgba(0,0,0,.4),0 0 0 3px var(--gold)}
 .card.pinnedCard{box-shadow:0 10px 0 rgba(0,0,0,.4),0 0 0 3px var(--gold),0 0 16px rgba(255,205,117,.55)}
 .hand.locked .card{filter:grayscale(.85) brightness(.78);pointer-events:none;cursor:default}
+.hand .card{touch-action:none}
+.card.dragging{opacity:.25;transform:scale(.92)}
+.dragGhost{
+  position:fixed;left:0;top:0;z-index:95;pointer-events:none;
+  transform:translate(-50%,-58%) rotate(3deg) scale(1.14);
+  box-shadow:0 12px 0 rgba(0,0,0,.32),0 0 0 3px var(--gold),0 0 20px rgba(255,205,117,.4);
+  transition:none;opacity:.97;
+}
 .card.gold{background:linear-gradient(180deg,#ffe9a3,#e6b13f);box-shadow:0 0 18px var(--gold),0 4px 0 rgba(0,0,0,.5)}
 .card.gold .rank{color:#7a4a00}
 .card.small{width:24px;border-width:2px;border-radius:5px;margin-left:-6px;box-shadow:0 2px 0 rgba(0,0,0,.5);cursor:default}
@@ -359,6 +367,12 @@ button{font-family:inherit}
   box-shadow:0 0 0 2px rgba(255,205,117,.28),0 0 14px rgba(255,205,117,.32),0 4px 0 rgba(0,0,0,.5);
 }
 .slot.pinned .sl{text-shadow:0 0 8px rgba(255,205,117,.65)}
+.slot.dropTarget{
+  border-style:solid;border-color:var(--gold);
+  background:rgba(255,205,117,.2);
+  box-shadow:0 0 0 3px var(--gold),0 0 18px rgba(255,205,117,.45),0 4px 0 rgba(0,0,0,.5);
+  transform:scale(1.06);
+}
 .slot .pinBtn{
   position:absolute;left:50%;top:-7px;transform:translateX(-50%);
   width:24px;height:16px;padding:0;z-index:3;
@@ -1040,6 +1054,7 @@ let wsGen = 0, pingTimer = null, lastPong = 0;
 let pendingOpt = null, resultDeferred = false;
 let timePending = false, timeDesired = null, timeTimer = null, preDock = null;
 let startPending = false, startTimer = null;
+let suppressClickUntil = 0;
 let loaderOpen = false, loaderTimer = null;
 let oppGraceDeadline = 0, oppGraceName = "";
 
@@ -1657,7 +1672,11 @@ function buildHand() {
     const c = buildCard(d);
     c.dataset.d = String(d);
     c.style.setProperty("--tilt", (Math.random() * 5 - 2.5).toFixed(1) + "deg");
-    c.addEventListener("click", (e) => togglePick(d, e));
+    c.addEventListener("click", (e) => {
+      if (performance.now() < suppressClickUntil) return;
+      togglePick(d, e);
+    });
+    bindCardDrag(c, d);
     els.hand.append(c);
   }
 }
@@ -1742,6 +1761,99 @@ function togglePick(d, ev) {
     shake(appEl);
   }
   syncSel();
+}
+function slotIndexAt(x, y) {
+  const node = document.elementFromPoint(x, y);
+  const slot = node && node.closest ? node.closest(".slot") : null;
+  if (!slot || !els.slots.contains(slot)) return -1;
+  return Array.prototype.indexOf.call(els.slots.children, slot);
+}
+function clearDropTargets() {
+  for (const s of els.slots.children) s.classList.remove("dropTarget");
+}
+function placeCardAt(d, slot) {
+  if (!S || handLocked() || slot < 0 || slot >= digits || sel.length !== digits) return false;
+  const from = sel.indexOf(d);
+  if (from === slot) return false;
+  const prev = sel[slot];
+  let pinsChanged = false;
+  if (from >= 0 && pins.delete(from)) pinsChanged = true;
+  if (pins.delete(slot)) pinsChanged = true;
+  if (from >= 0) sel[from] = prev == null ? null : prev;
+  sel[slot] = d;
+  if (pinsChanged) sendLocks();
+  sfx.pick();
+  vibrate(16);
+  const slotEl = els.slots.children[slot];
+  if (slotEl) {
+    const r = slotEl.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    burst(x, y, { n: 10, colors: [COLORS[d], "#f4f4f4", "#ffcd75"], spd: 3 });
+    popText(x, y - 5, "쾅!", COLORS[d]);
+  }
+  shake(appEl);
+  syncSel();
+  return true;
+}
+function bindCardDrag(card, d) {
+  let startX = 0, startY = 0, pointerId = null, active = false, ghost = null;
+  function onMove(ev) {
+    if (pointerId === null || ev.pointerId !== pointerId) return;
+    if (!active) {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 8) return;
+      if (handLocked()) {
+        onCancel();
+        return;
+      }
+      active = true;
+      ghost = buildCard(d);
+      ghost.classList.add("dragGhost");
+      ghost.style.setProperty("--c", COLORS[d]);
+      document.body.append(ghost);
+      card.classList.add("dragging");
+      vibrate(8);
+    }
+    ev.preventDefault();
+    ghost.style.left = ev.clientX + "px";
+    ghost.style.top = ev.clientY + "px";
+    const idx = slotIndexAt(ev.clientX, ev.clientY);
+    for (let i = 0; i < els.slots.children.length; i++) {
+      els.slots.children[i].classList.toggle("dropTarget", i === idx);
+    }
+  }
+  function cleanup() {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    if (ghost) ghost.remove();
+    ghost = null;
+    card.classList.remove("dragging");
+    clearDropTargets();
+    pointerId = null;
+    active = false;
+  }
+  function onUp(ev) {
+    if (pointerId === null || ev.pointerId !== pointerId) return;
+    const wasActive = active;
+    const slot = wasActive ? slotIndexAt(ev.clientX, ev.clientY) : -1;
+    cleanup();
+    if (!wasActive) return;
+    suppressClickUntil = performance.now() + 400;
+    if (slot >= 0) placeCardAt(d, slot);
+  }
+  function onCancel() {
+    cleanup();
+  }
+  card.addEventListener("pointerdown", (ev) => {
+    if (handLocked() || ev.button > 0 || pointerId !== null) return;
+    startX = ev.clientX;
+    startY = ev.clientY;
+    pointerId = ev.pointerId;
+    try { card.setPointerCapture(ev.pointerId); } catch (_) {}
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+  });
 }
 function clearSlot(i, allowWhileLocked) {
   if (!S || i < 0 || i >= digits || sel[i] == null) return;

@@ -30,6 +30,7 @@ const VIEW_KEYS = [
   'digits',
   'feed',
   'iAmFirst',
+  'isHost',
   'mine',
   'myRematch',
   'mySecret',
@@ -421,6 +422,7 @@ test('viewFor returns exactly the expected fields per seat', () => {
   assert.equal(you.myTurn, false);
   assert.equal(you.iAmFirst, false);
   assert.equal(you.oppSolvedFirst, false);
+  assert.equal(you.isHost, false);
   assert.deepEqual(you.mine, []);
   assert.deepEqual(you.theirs, []);
   assert.equal(you.turnLeftMs, null);

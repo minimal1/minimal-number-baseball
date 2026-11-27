@@ -288,7 +288,7 @@ export function resetForRematch(game) {
   return game;
 }
 
-export function viewFor(game, seat, players, now = Date.now()) {
+export function viewFor(game, seat, players, now = Date.now(), hostSeat = null) {
   const cap = game.capacity;
   const over = game.phase === 'over';
   const base = players[seat] || { name: null, connected: false };
@@ -298,6 +298,7 @@ export function viewFor(game, seat, players, now = Date.now()) {
     phase: game.phase,
     digits: game.digits,
     capacity: cap,
+    isHost: hostSeat === seat,
     setupMin: Math.round(game.setupMs / 60_000),
     turnMin: Math.round(game.turnMs / 60_000),
     names: { you: base.name, opp: cap === 2 ? opp.name : null },
@@ -324,6 +325,7 @@ export function viewFor(game, seat, players, now = Date.now()) {
         alive: !!game.alive[i],
         secretSet: game.secrets[i] !== null,
         isMe: i === seat,
+        isHost: i === hostSeat,
         isTurn: game.phase === 'playing' && game.turn === i,
         rematch: !!game.rematch[i],
         left: !!p.left,

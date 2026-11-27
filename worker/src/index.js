@@ -101,6 +101,7 @@ export class Room {
     this.disconnectDeadlines = new Map();
     this.disconnectGraceMs = DISCONNECT_GRACE_MS;
     this.roomName = state.id?.name ? String(state.id.name).toUpperCase() : null;
+    this.hostPid = null;
   }
 
   async fetch(req) {
@@ -214,6 +215,7 @@ export class Room {
       ) {
         this.syncTurnTimer({ reset: true });
       }
+      this.ensureHost();
       this.broadcast();
       this.syncPresence();
       return;
@@ -236,6 +238,7 @@ export class Room {
     while (this.seatTaken(seat)) seat++;
     this.players.set(pid, { seat, name, ws, connected: true });
     this.byWs.set(ws, pid);
+    if (!this.hostPid) this.hostPid = pid;
 
     this.broadcast();
     this.syncPresence();
@@ -375,6 +378,11 @@ export class Room {
       this.sendError(ws, 'invalid');
       return;
     }
+    const pid = this.byWs.get(ws);
+    if (this.hostPid && pid !== this.hostPid) {
+      this.sendError(ws, 'not_host');
+      return;
+    }
     if (this.game.phase !== 'waiting') {
       this.sendError(ws, 'phase');
       return;
@@ -419,6 +427,7 @@ export class Room {
       this.players.delete(pid);
       this.prepareWaitingRoom();
     }
+    this.ensureHost();
     this.broadcast();
     this.syncPresence();
   }
@@ -466,6 +475,7 @@ export class Room {
     } else {
       this.removePlayer(pid);
     }
+    this.ensureHost();
     this.broadcast();
     this.syncPresence();
   }
@@ -531,6 +541,7 @@ export class Room {
       this.clearTurnTimer();
       this.digits = null;
       this.game = createGame(4, 2);
+      this.hostPid = null;
       return;
     }
     if (this.game.phase !== 'playing') this.prepareWaitingRoom();
@@ -549,11 +560,36 @@ export class Room {
     if (this.players.size === 0) {
       this.digits = null;
       this.game = createGame(4, 2);
+      this.hostPid = null;
       return;
     }
     const capacity = this.game.capacity;
     this.game = createGame(this.digits, capacity, setupMs, turnMs);
     this.game.phase = 'waiting';
+    this.ensureHost();
+  }
+
+  ensureHost() {
+    const current = this.hostPid ? this.players.get(this.hostPid) : null;
+    if (current && !current.left) return;
+    let nextPid = null;
+    let nextSeat = Infinity;
+    for (const [pid, player] of this.players) {
+      if (player.left) continue;
+      if (player.seat < nextSeat) {
+        nextSeat = player.seat;
+        nextPid = pid;
+      }
+    }
+    if (nextPid === null) {
+      for (const [pid, player] of this.players) {
+        if (player.seat < nextSeat) {
+          nextSeat = player.seat;
+          nextPid = pid;
+        }
+      }
+    }
+    this.hostPid = nextPid;
   }
 
   bothConnected() {
@@ -709,6 +745,8 @@ export class Room {
       graceLeftMs: null,
     }));
     const now = Date.now();
+    const host = this.hostPid ? this.players.get(this.hostPid) : null;
+    const hostSeat = host && !host.left ? host.seat : null;
     for (const [pid, player] of this.players) {
       const deadline = this.disconnectDeadlines.get(pid);
       players[player.seat] = {
@@ -720,7 +758,7 @@ export class Room {
     }
     for (const player of this.players.values()) {
       if (!player.connected) continue;
-      this.send(player.ws, { t: 'state', ...viewFor(this.game, player.seat, players) });
+      this.send(player.ws, { t: 'state', ...viewFor(this.game, player.seat, players, now, hostSeat) });
     }
   }
 

@@ -187,6 +187,49 @@ test('Room rejects start until every seat is connected', () => {
   }
 });
 
+test('Room only lets the host start the game', () => {
+  const room = new Room({}, {});
+  try {
+    const ws0 = fakeWs();
+    const ws1 = fakeWs();
+    room.onJoin(ws0, { pid: 'player0', name: 'A' }, 4, 2);
+    room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4, 2);
+    assert.equal(room.hostPid, 'player0');
+
+    const hostState = ws1.sent.filter((m) => m.t === 'state').at(-1);
+    assert.equal(hostState.isHost, false);
+    assert.equal(hostState.players.find((p) => p.seat === 0).isHost, true);
+    assert.equal(hostState.players.find((p) => p.seat === 1).isHost, false);
+
+    room.onStart(ws1);
+    assert.equal(room.game.phase, 'waiting');
+    assert.ok(ws1.sent.some((m) => m.t === 'error' && m.code === 'not_host'));
+
+    room.onStart(ws0);
+    assert.equal(room.game.phase, 'setup');
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
+test('Room hands the host role to the next player when the host leaves', () => {
+  const room = new Room({}, {});
+  try {
+    const ws0 = fakeWs();
+    const ws1 = fakeWs();
+    room.onJoin(ws0, { pid: 'player0', name: 'A' }, 4, 2);
+    room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4, 2);
+    room.onLeave(ws0);
+
+    assert.equal(room.hostPid, 'player1');
+    const state = ws1.sent.filter((m) => m.t === 'state').at(-1);
+    assert.equal(state.isHost, true);
+    assert.equal(state.players.find((p) => p.seat === 1).isHost, true);
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
 test('Room waiting settings apply custom phase times and lock after start', () => {
   const room = new Room({}, {});
   try {

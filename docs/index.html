@@ -1681,6 +1681,18 @@ function togglePick(d, ev) {
   }
   syncSel();
 }
+function clearSlot(i, allowWhileLocked) {
+  if (!S || i < 0 || i >= digits || sel[i] == null) return;
+  if (!allowWhileLocked && handLocked()) return;
+  sel[i] = null;
+  if (pins.has(i)) {
+    pins.delete(i);
+    sendLocks();
+  }
+  sfx.cancel();
+  vibrate(10);
+  syncSel();
+}
 function renderSlots() {
   els.slots.innerHTML = "";
   for (let i = 0; i < digits; i++) {
@@ -1704,16 +1716,10 @@ function renderSlots() {
         s.append(pb);
       }
       s.addEventListener("click", () => {
-        if (handLocked()) return;
-        if (pins.has(i)) {
-          sfx.err();
-          toast("자물쇠를 먼저 풀어주세요", "err");
-          return;
-        }
-        sel[i] = null;
-        sfx.cancel();
-        syncSel();
+        clearSlot(i);
       });
+      s.title = "탭하여 이 자리 비우기";
+      s.setAttribute("aria-label", (i + 1) + "번째 자리 비우기");
     }
     els.slots.append(s);
   }

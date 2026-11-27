@@ -6,6 +6,7 @@ import {
   isValidNum,
   setSecret,
   setLocks,
+  setTarget,
   startPlaying,
   TURN_MS,
 } from '../src/game.js';
@@ -49,6 +50,17 @@ function setupRoom() {
   room.byWs.set(ws0, 'player0');
   room.byWs.set(ws1, 'player1');
   return { room, ws0, ws1 };
+}
+
+function addFourPlayers(room) {
+  const sockets = [];
+  for (let i = 0; i < 4; i++) {
+    const ws = fakeWs();
+    sockets.push(ws);
+    room.players.set('player' + i, { seat: i, name: 'P' + i, ws, connected: true });
+    room.byWs.set(ws, 'player' + i);
+  }
+  return sockets;
 }
 
 test('Room timeout auto-pitches with locks preserved', async () => {
@@ -162,6 +174,107 @@ test('Room starts a fresh setup clock after both players rematch', () => {
     assert.deepEqual(room.game.secrets, [null, null]);
     assert.ok(room.game.turnEndsAt > Date.now());
     assert.ok(room.turnTimer);
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
+test('Room accepts four players and rejects a fifth', () => {
+  const room = new Room({}, {});
+  try {
+    const sockets = [];
+    for (let i = 0; i < 4; i++) {
+      const ws = fakeWs();
+      sockets.push(ws);
+      room.onJoin(ws, { pid: 'player' + i, name: 'P' + i }, 4, 4);
+    }
+    assert.equal(room.players.size, 4);
+    assert.equal(room.game.capacity, 4);
+    assert.equal(room.game.phase, 'setup');
+    assert.ok(room.turnTimer);
+
+    const state = sockets[0].sent.filter((m) => m.t === 'state').at(-1);
+    assert.equal(state.capacity, 4);
+    assert.equal(state.players.length, 4);
+
+    const fifth = fakeWs();
+    room.onJoin(fifth, { pid: 'player4', name: 'E' }, 4, 4);
+    assert.equal(room.players.size, 4);
+    assert.ok(fifth.sent.some((m) => m.t === 'error' && m.code === 'full'));
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
+test('Room four player setup timeout fills every missing secret', async () => {
+  const room = new Room({}, {});
+  try {
+    room.digits = 4;
+    room.game = createGame(4, 4);
+    room.game.phase = 'setup';
+    addFourPlayers(room);
+    setSecret(room.game, 0, '1234');
+    room.game.turnEndsAt = Date.now() + 40;
+    room.scheduleTurnTimer();
+    await new Promise((resolve) => setTimeout(resolve, 220));
+
+    assert.equal(room.game.phase, 'playing');
+    assert.equal(room.game.secrets[0], '1234');
+    for (let seat = 1; seat < 4; seat++) {
+      assert.equal(isValidNum(room.game.secrets[seat], 4), true);
+    }
+    assert.ok(room.game.turnEndsAt > Date.now() + TURN_MS - 2000);
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
+test('Room four player timeout aims at the selected target with locks intact', async () => {
+  const room = new Room({}, {});
+  try {
+    room.digits = 4;
+    room.game = createGame(4, 4);
+    room.game.phase = 'setup';
+    addFourPlayers(room);
+    setSecret(room.game, 0, '1234');
+    setSecret(room.game, 1, '5678');
+    setSecret(room.game, 2, '9012');
+    setSecret(room.game, 3, '3456');
+    startPlaying(room.game, () => 0, Date.now());
+    setLocks(room.game, 0, [null, '3', null, '9']);
+    setTarget(room.game, 0, 3);
+    room.game.turnEndsAt = Date.now() + 40;
+    room.scheduleTurnTimer();
+    await new Promise((resolve) => setTimeout(resolve, 220));
+
+    const g = room.game.log.at(-1);
+    assert.ok(g);
+    assert.equal(g.by, 0);
+    assert.equal(g.target, 3);
+    assert.equal(g.auto, true);
+    assert.equal(g.num[1], '3');
+    assert.equal(g.num[3], '9');
+    assert.equal(isValidNum(g.num, 4), true);
+  } finally {
+    room.clearTurnTimer();
+  }
+});
+
+test('Room four player rematch waits for all four players', () => {
+  const room = new Room({}, {});
+  try {
+    room.digits = 4;
+    room.game = createGame(4, 4);
+    room.game.phase = 'over';
+    const sockets = addFourPlayers(room);
+    room.onRematch(sockets[0]);
+    room.onRematch(sockets[1]);
+    room.onRematch(sockets[2]);
+    assert.equal(room.game.phase, 'over');
+    room.onRematch(sockets[3]);
+    assert.equal(room.game.phase, 'setup');
+    assert.deepEqual(room.game.secrets, [null, null, null, null]);
+    assert.ok(room.game.turnEndsAt > Date.now());
   } finally {
     room.clearTurnTimer();
   }

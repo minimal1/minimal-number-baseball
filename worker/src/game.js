@@ -1,5 +1,6 @@
 export const TURN_MS = 60_000;
 export const SETUP_MS = 60_000;
+export const MAX_CAPACITY = 4;
 
 export function isValidNum(num, digits) {
   if (typeof num !== 'string' || num.length !== digits) return false;
@@ -33,25 +34,30 @@ export function isValidLocks(locks, digits) {
   return true;
 }
 
-export function createGame(digits) {
+export function createGame(digits, capacity = 2) {
+  const cap = capacity >= 2 && capacity <= MAX_CAPACITY ? capacity : 2;
   return {
     digits,
+    capacity: cap,
     phase: 'waiting',
-    secrets: [null, null],
-    hist: [[], []],
-    locks: [Array(digits).fill(null), Array(digits).fill(null)],
+    secrets: Array(cap).fill(null),
+    hist: Array.from({ length: cap }, () => []),
+    locks: Array.from({ length: cap }, () => Array(digits).fill(null)),
+    alive: Array(cap).fill(true),
+    log: [],
     firstSeat: null,
     turn: null,
+    target: null,
     turnEndsAt: null,
     lastChance: false,
     winnerSeat: null,
-    rematchYou: false,
-    rematchOpp: false,
+    rematch: Array(cap).fill(false),
   };
 }
 
 export function setSecret(game, seat, num) {
   if (game.phase !== 'setup') return { ok: false, error: 'phase' };
+  if (!game.alive[seat]) return { ok: false, error: 'invalid' };
   if (game.secrets[seat] !== null) return { ok: false, error: 'already' };
   if (!isValidNum(num, game.digits)) return { ok: false, error: 'invalid' };
   game.secrets[seat] = num;
@@ -59,15 +65,56 @@ export function setSecret(game, seat, num) {
 }
 
 export function setLocks(game, seat, locks) {
-  if (seat !== 0 && seat !== 1) return { ok: false, error: 'invalid' };
+  if (!Number.isInteger(seat) || seat < 0 || seat >= game.capacity) {
+    return { ok: false, error: 'invalid' };
+  }
   if (!isValidLocks(locks, game.digits)) return { ok: false, error: 'invalid' };
   game.locks[seat] = locks.map((v) => (v === null ? null : v));
   return { ok: true };
 }
 
+export function setTarget(game, seat, target) {
+  if (game.phase !== 'playing') return { ok: false, error: 'phase' };
+  if (game.turn !== seat) return { ok: false, error: 'not_your_turn' };
+  if (
+    !Number.isInteger(target) ||
+    target < 0 ||
+    target >= game.capacity ||
+    target === seat ||
+    !game.alive[target]
+  ) {
+    return { ok: false, error: 'invalid' };
+  }
+  game.target = target;
+  return { ok: true };
+}
+
+function nextAlive(game, from) {
+  for (let step = 1; step <= game.capacity; step++) {
+    const seat = (from + step) % game.capacity;
+    if (game.alive[seat]) return seat;
+  }
+  return from;
+}
+
+function aliveCount(game) {
+  return game.alive.filter(Boolean).length;
+}
+
+export function autoTarget(game, seat, rand = Math.random) {
+  const options = [];
+  for (let i = 0; i < game.capacity; i++) {
+    if (i !== seat && game.alive[i]) options.push(i);
+  }
+  if (!options.length) return null;
+  return options[Math.min(options.length - 1, Math.floor(rand() * options.length))];
+}
+
 export function startPlaying(game, rand = Math.random, now = Date.now()) {
-  game.firstSeat = rand() < 0.5 ? 0 : 1;
+  const seat = Math.min(game.capacity - 1, Math.floor(rand() * game.capacity));
+  game.firstSeat = game.alive[seat] ? seat : nextAlive(game, seat);
   game.turn = game.firstSeat;
+  game.target = null;
   game.phase = 'playing';
   game.turnEndsAt = now + TURN_MS;
   return game;
@@ -113,10 +160,56 @@ export function applyGuess(game, seat, num, opts = {}) {
 
   const now = opts.now ?? Date.now();
   const auto = !!opts.auto;
-  const { s, b } = judge(game.secrets[1 - seat], num);
+  let target = opts.target ?? game.target;
+  if ((target === undefined || target === null) && game.capacity === 2) target = 1 - seat;
+  if (
+    !Number.isInteger(target) ||
+    target < 0 ||
+    target >= game.capacity ||
+    target === seat ||
+    !game.alive[target]
+  ) {
+    return { ok: false, error: 'invalid' };
+  }
+
+  const { s, b } = judge(game.secrets[target], num);
   const entry = { num, s, b };
-  if (auto) entry.auto = true;
+  const feedEntry = { by: seat, target, num, s, b };
+  if (game.capacity > 2) entry.target = target;
+  if (auto) {
+    entry.auto = true;
+    feedEntry.auto = true;
+  }
+
+  if (game.capacity > 2) {
+    if (s === game.digits) {
+      game.alive[target] = false;
+      entry.ko = true;
+      feedEntry.ko = true;
+      const survivors = aliveCount(game);
+      if (survivors <= 1) {
+        game.winnerSeat = seat;
+        game.turn = null;
+        game.target = null;
+        game.phase = 'over';
+        game.turnEndsAt = null;
+      } else {
+        game.turn = nextAlive(game, seat);
+        game.target = null;
+        game.turnEndsAt = now + TURN_MS;
+      }
+    } else {
+      game.turn = nextAlive(game, seat);
+      game.target = null;
+      game.turnEndsAt = now + TURN_MS;
+    }
+    game.hist[seat].push(entry);
+    game.log.push(feedEntry);
+    return { ok: true };
+  }
+
   game.hist[seat].push(entry);
+  game.log.push(feedEntry);
 
   if (s === game.digits) {
     if (!game.lastChance) {
@@ -144,39 +237,71 @@ export function applyGuess(game, seat, num, opts = {}) {
 
 export function resetForRematch(game) {
   game.phase = 'setup';
-  game.secrets = [null, null];
-  game.hist = [[], []];
-  game.locks = [Array(game.digits).fill(null), Array(game.digits).fill(null)];
+  game.secrets = Array(game.capacity).fill(null);
+  game.hist = Array.from({ length: game.capacity }, () => []);
+  game.locks = Array.from({ length: game.capacity }, () => Array(game.digits).fill(null));
+  game.alive = Array(game.capacity).fill(true);
+  game.log = [];
   game.firstSeat = null;
   game.turn = null;
+  game.target = null;
   game.turnEndsAt = null;
   game.lastChance = false;
   game.winnerSeat = null;
-  game.rematchYou = false;
-  game.rematchOpp = false;
+  game.rematch = Array(game.capacity).fill(false);
   return game;
 }
 
 export function viewFor(game, seat, players, now = Date.now()) {
+  const cap = game.capacity;
   const over = game.phase === 'over';
+  const base = players[seat] || { name: null, connected: false };
+  const opp = players[1 - seat] || { name: null, connected: false };
   const winner = game.winnerSeat === null ? 'draw' : game.winnerSeat === seat ? 'you' : 'opp';
   return {
     phase: game.phase,
     digits: game.digits,
-    names: { you: players[seat].name, opp: players[1 - seat].name },
-    oppConnected: players[1 - seat].connected,
+    capacity: cap,
+    names: { you: base.name, opp: cap === 2 ? opp.name : null },
+    oppConnected: cap === 2 ? !!opp.connected : false,
     mySecret: game.secrets[seat],
-    oppSecretSet: game.secrets[1 - seat] !== null,
+    oppSecretSet: cap === 2 ? game.secrets[1 - seat] !== null : false,
     myTurn: game.phase === 'playing' && game.turn === seat,
     iAmFirst: game.firstSeat === seat,
-    oppSolvedFirst: game.lastChance && game.firstSeat !== seat,
+    oppSolvedFirst: cap === 2 && game.lastChance && game.firstSeat !== seat,
     mine: game.hist[seat].map((h) => ({ ...h })),
-    theirs: game.hist[1 - seat].map((h) => ({ ...h })),
+    theirs: cap === 2
+      ? game.hist[1 - seat].map((h) => ({ ...h }))
+      : game.log.filter((h) => h.target === seat).map((h) => ({ ...h })),
+    feed: game.log.map((h) => ({ ...h })),
+    target: game.target,
+    turnSeat: game.turn,
+    winnerSeat: game.winnerSeat,
+    players: Array.from({ length: cap }, (_, i) => {
+      const p = players[i] || { name: null, connected: false };
+      return {
+        seat: i,
+        name: p.name,
+        connected: !!p.connected,
+        alive: !!game.alive[i],
+        secretSet: game.secrets[i] !== null,
+        isMe: i === seat,
+        isTurn: game.phase === 'playing' && game.turn === i,
+        rematch: !!game.rematch[i],
+      };
+    }),
     turnLeftMs: (game.phase === 'playing' || game.phase === 'setup') && game.turnEndsAt
       ? Math.max(0, game.turnEndsAt - now)
       : null,
-    rematchYou: seat === 0 ? game.rematchYou : game.rematchOpp,
-    rematchOpp: seat === 0 ? game.rematchOpp : game.rematchYou,
-    result: over ? { winner, oppSecret: game.secrets[1 - seat] } : null,
+    rematchYou: !!game.rematch[seat],
+    rematchOpp: cap === 2 ? !!game.rematch[1 - seat] : false,
+    myRematch: !!game.rematch[seat],
+    rematchCount: game.rematch.filter(Boolean).length,
+    result: over
+      ? {
+          winner: cap === 2 ? winner : game.winnerSeat === seat ? 'you' : 'opp',
+          oppSecret: cap === 2 ? game.secrets[1 - seat] : null,
+        }
+      : null,
   };
 }

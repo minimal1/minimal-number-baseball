@@ -7,6 +7,7 @@ import {
   createGame,
   setSecret,
   setLocks,
+  setTarget,
   startPlaying,
   randomSecret,
   applyGuess,
@@ -22,9 +23,12 @@ const PLAYERS = [
 ];
 
 const VIEW_KEYS = [
+  'capacity',
   'digits',
+  'feed',
   'iAmFirst',
   'mine',
+  'myRematch',
   'mySecret',
   'myTurn',
   'names',
@@ -32,11 +36,16 @@ const VIEW_KEYS = [
   'oppSecretSet',
   'oppSolvedFirst',
   'phase',
+  'players',
+  'rematchCount',
   'rematchOpp',
   'rematchYou',
   'result',
+  'target',
   'theirs',
   'turnLeftMs',
+  'turnSeat',
+  'winnerSeat',
 ];
 
 function ready(randVal = 0) {
@@ -45,6 +54,17 @@ function ready(randVal = 0) {
   assert.deepEqual(setSecret(game, 0, '1357'), { ok: true });
   assert.deepEqual(setSecret(game, 1, '2468'), { ok: true });
   startPlaying(game, () => randVal);
+  return game;
+}
+
+function ready4() {
+  const game = createGame(4, 4);
+  game.phase = 'setup';
+  assert.deepEqual(setSecret(game, 0, '1234'), { ok: true });
+  assert.deepEqual(setSecret(game, 1, '5678'), { ok: true });
+  assert.deepEqual(setSecret(game, 2, '9012'), { ok: true });
+  assert.deepEqual(setSecret(game, 3, '3456'), { ok: true });
+  startPlaying(game, () => 0);
   return game;
 }
 
@@ -120,17 +140,20 @@ test('randomSecret builds a unique digit string for any size', () => {
 test('createGame starts waiting with empty state', () => {
   assert.deepEqual(createGame(4), {
     digits: 4,
+    capacity: 2,
     phase: 'waiting',
     secrets: [null, null],
     hist: [[], []],
     locks: [[null, null, null, null], [null, null, null, null]],
+    alive: [true, true],
+    log: [],
     firstSeat: null,
     turn: null,
+    target: null,
     turnEndsAt: null,
     lastChance: false,
     winnerSeat: null,
-    rematchYou: false,
-    rematchOpp: false,
+    rematch: [false, false],
   });
 });
 
@@ -276,8 +299,7 @@ test('resetForRematch clears the board but keeps digits', () => {
   const game = ready(0);
   applyGuess(game, 0, '2468');
   applyGuess(game, 1, '9876');
-  game.rematchYou = true;
-  game.rematchOpp = true;
+  game.rematch = [true, true];
 
   resetForRematch(game);
   assert.equal(game.digits, 4);
@@ -290,8 +312,10 @@ test('resetForRematch clears the board but keeps digits', () => {
   assert.equal(game.turnEndsAt, null);
   assert.equal(game.lastChance, false);
   assert.equal(game.winnerSeat, null);
-  assert.equal(game.rematchYou, false);
-  assert.equal(game.rematchOpp, false);
+  assert.deepEqual(game.rematch, [false, false]);
+  assert.deepEqual(game.alive, [true, true]);
+  assert.deepEqual(game.log, []);
+  assert.equal(game.target, null);
   assert.equal(viewFor(game, 0, PLAYERS).result, null);
   assert.deepEqual(setSecret(game, 0, '4321'), { ok: true });
 });
@@ -395,12 +419,90 @@ test('history is reported from each seat perspective', () => {
 
 test('rematch flags map to the viewing seat', () => {
   const game = ready(0);
-  game.rematchYou = true;
-  game.rematchOpp = false;
+  game.rematch = [true, false];
   assert.equal(viewFor(game, 0, PLAYERS).rematchYou, true);
   assert.equal(viewFor(game, 0, PLAYERS).rematchOpp, false);
   assert.equal(viewFor(game, 1, PLAYERS).rematchYou, false);
   assert.equal(viewFor(game, 1, PLAYERS).rematchOpp, true);
+  assert.equal(viewFor(game, 0, PLAYERS).myRematch, true);
+  assert.equal(viewFor(game, 0, PLAYERS).rematchCount, 1);
   assert.equal(viewFor(game, 0, PLAYERS).iAmFirst, true);
   assert.equal(viewFor(game, 1, PLAYERS).iAmFirst, false);
+});
+
+test('four player games build four seats and start from a random seat', () => {
+  const game = createGame(4, 4);
+  assert.equal(game.capacity, 4);
+  assert.equal(game.secrets.length, 4);
+  assert.equal(game.hist.length, 4);
+  assert.equal(game.locks.length, 4);
+  assert.deepEqual(game.alive, [true, true, true, true]);
+
+  const started = ready4();
+  assert.equal(started.firstSeat, 0);
+  assert.equal(started.turn, 0);
+});
+
+test('four player targeting rejects self, dead seats and wrong turns', () => {
+  const game = ready4();
+  assert.deepEqual(setTarget(game, 1, 2), { ok: false, error: 'not_your_turn' });
+  assert.deepEqual(setTarget(game, 0, 0), { ok: false, error: 'invalid' });
+  assert.deepEqual(setTarget(game, 0, 5), { ok: false, error: 'invalid' });
+  assert.deepEqual(setTarget(game, 0, 2), { ok: true });
+  assert.equal(game.target, 2);
+});
+
+test('four player hits eliminate the target and skip dead seats', () => {
+  const game = ready4();
+
+  assert.deepEqual(applyGuess(game, 0, '9012', { target: 2, now: 5000 }), { ok: true });
+  assert.deepEqual(game.alive, [true, true, false, true]);
+  assert.equal(game.winnerSeat, null);
+  assert.equal(game.phase, 'playing');
+  assert.equal(game.turn, 1);
+  assert.equal(game.target, null);
+  assert.equal(game.turnEndsAt, 5000 + TURN_MS);
+  assert.deepEqual(game.hist[0][0], { num: '9012', s: 4, b: 0, target: 2, ko: true });
+  assert.deepEqual(setTarget(game, 1, 2), { ok: false, error: 'invalid' });
+  assert.deepEqual(setTarget(game, 1, 3), { ok: true });
+
+  assert.deepEqual(applyGuess(game, 1, '3456', { target: 3, now: 6000 }), { ok: true });
+  assert.deepEqual(game.alive, [true, true, false, false]);
+  assert.equal(game.turn, 0);
+
+  assert.deepEqual(applyGuess(game, 0, '5678', { target: 1, now: 7000 }), { ok: true });
+  assert.equal(game.phase, 'over');
+  assert.equal(game.winnerSeat, 0);
+  assert.deepEqual(game.alive, [true, false, false, false]);
+  assert.deepEqual(applyGuess(game, 0, '5678', { target: 1, now: 8000 }), { ok: false, error: 'phase' });
+});
+
+test('four player winner is the last survivor after a knockout', () => {
+  const game = ready4();
+  game.alive = [true, true, false, false];
+  game.turn = 0;
+  game.target = 1;
+  assert.deepEqual(applyGuess(game, 0, '5678', { target: 1, now: 9000 }), { ok: true });
+  assert.equal(game.phase, 'over');
+  assert.equal(game.winnerSeat, 0);
+  assert.deepEqual(game.alive, [true, false, false, false]);
+  assert.equal(game.turn, null);
+  assert.equal(game.turnEndsAt, null);
+  assert.equal(viewFor(game, 0, PLAYERS).result.winner, 'you');
+  assert.equal(viewFor(game, 1, PLAYERS).result.winner, 'opp');
+});
+
+test('four player feed is chronological and other secrets stay hidden', () => {
+  const game = ready4();
+  const before = JSON.stringify(viewFor(game, 0, PLAYERS));
+  assert.equal(before.includes('5678'), false);
+  assert.equal(before.includes('9012'), false);
+  assert.equal(before.includes('3456'), false);
+
+  applyGuess(game, 0, '0123', { target: 3, now: 5000 });
+  applyGuess(game, 1, '9876', { target: 2, now: 6000 });
+  const view = viewFor(game, 0, PLAYERS);
+  assert.equal(view.feed.length, 2);
+  assert.deepEqual(view.feed.map((e) => [e.by, e.target]), [[0, 3], [1, 2]]);
+  assert.equal(JSON.stringify(view.players).includes('1234'), false);
 });

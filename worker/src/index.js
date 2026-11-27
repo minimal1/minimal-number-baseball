@@ -2,6 +2,8 @@ import {
   createGame,
   setSecret,
   setLocks,
+  setTarget,
+  autoTarget,
   startPlaying,
   applyGuess,
   makeAutoGuess,
@@ -45,7 +47,7 @@ export class Room {
     this.players = new Map();
     this.byWs = new Map();
     this.digits = null;
-    this.game = createGame(4);
+    this.game = createGame(4, 2);
     this.turnTimer = null;
   }
 
@@ -56,18 +58,20 @@ export class Room {
 
     const url = new URL(req.url);
     const digits = url.searchParams.get('d') === '3' ? 3 : 4;
+    const rawCap = Number(url.searchParams.get('p'));
+    const capacity = rawCap >= 2 && rawCap <= 4 ? rawCap : 2;
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
-    server.addEventListener('message', (ev) => this.onMessage(server, ev.data, digits));
+    server.addEventListener('message', (ev) => this.onMessage(server, ev.data, digits, capacity));
     server.addEventListener('close', () => this.onClose(server));
     server.addEventListener('error', () => this.onClose(server));
 
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  onMessage(ws, raw, digits) {
+  onMessage(ws, raw, digits, capacity) {
     if (typeof raw !== 'string' || raw.length > MAX_RAW) {
       this.sendError(ws, 'invalid');
       return;
@@ -87,13 +91,16 @@ export class Room {
 
     switch (msg.t) {
       case 'join':
-        this.onJoin(ws, msg, digits);
+        this.onJoin(ws, msg, digits, capacity);
         return;
       case 'secret':
         this.onSecret(ws, msg);
         return;
       case 'locks':
         this.onLocks(ws, msg);
+        return;
+      case 'target':
+        this.onTarget(ws, msg);
         return;
       case 'guess':
         this.onGuess(ws, msg);
@@ -109,7 +116,7 @@ export class Room {
     }
   }
 
-  onJoin(ws, msg, digits) {
+  onJoin(ws, msg, digits, capacity) {
     const pid = msg.pid;
     if (typeof pid !== 'string' || !PID_RE.test(pid)) {
       this.sendError(ws, 'invalid');
@@ -147,7 +154,7 @@ export class Room {
       return;
     }
 
-    if (this.players.size >= 2) {
+    if (this.players.size >= this.game.capacity) {
       this.sendError(ws, 'full');
       try {
         ws.close(4001, 'full');
@@ -157,7 +164,7 @@ export class Room {
 
     if (this.digits === null) {
       this.digits = digits;
-      this.game = createGame(digits);
+      this.game = createGame(digits, capacity);
     }
 
     let seat = 0;
@@ -165,7 +172,7 @@ export class Room {
     this.players.set(pid, { seat, name, ws, connected: true });
     this.byWs.set(ws, pid);
 
-    if (this.players.size === 2 && this.game.phase === 'waiting') {
+    if (this.players.size === this.game.capacity && this.game.phase === 'waiting') {
       this.game.phase = 'setup';
       this.syncTurnTimer({ reset: true });
     }
@@ -186,7 +193,7 @@ export class Room {
       return;
     }
 
-    if (this.game.secrets[0] !== null && this.game.secrets[1] !== null) {
+    if (this.game.secrets.every((s) => s !== null)) {
       startPlaying(this.game);
       this.syncTurnTimer({ reset: true });
     }
@@ -204,6 +211,20 @@ export class Room {
     if (!res.ok) this.sendError(ws, res.error);
   }
 
+  onTarget(ws, msg) {
+    const player = this.playerFor(ws);
+    if (!player) {
+      this.sendError(ws, 'invalid');
+      return;
+    }
+    const res = setTarget(this.game, player.seat, msg.target);
+    if (!res.ok) {
+      this.sendError(ws, res.error);
+      return;
+    }
+    this.broadcast();
+  }
+
   onGuess(ws, msg) {
     const player = this.playerFor(ws);
     if (!player) {
@@ -219,7 +240,21 @@ export class Room {
       }
     }
 
-    const res = applyGuess(this.game, player.seat, msg.num);
+    let target = this.game.target;
+    if (msg.target !== undefined) {
+      const targetRes = setTarget(this.game, player.seat, msg.target);
+      if (!targetRes.ok) {
+        this.sendError(ws, targetRes.error);
+        return;
+      }
+      target = msg.target;
+    }
+    if (this.game.capacity > 2 && target === null) {
+      this.sendError(ws, 'invalid');
+      return;
+    }
+
+    const res = applyGuess(this.game, player.seat, msg.num, { target });
     if (!res.ok) {
       this.sendError(ws, res.error);
       return;
@@ -239,14 +274,13 @@ export class Room {
       return;
     }
 
-    const key = player.seat === 0 ? 'rematchYou' : 'rematchOpp';
-    if (this.game[key]) {
+    if (this.game.rematch[player.seat]) {
       this.sendError(ws, 'already');
       return;
     }
 
-    this.game[key] = true;
-    if (this.game.rematchYou && this.game.rematchOpp) {
+    this.game.rematch[player.seat] = true;
+    if (this.game.rematch.every(Boolean)) {
       resetForRematch(this.game);
     }
     this.syncTurnTimer();
@@ -263,7 +297,12 @@ export class Room {
   }
 
   bothConnected() {
-    return this.players.size === 2 && [...this.players.values()].every((p) => p.connected);
+    if (this.players.size !== this.game.capacity) return false;
+    for (const player of this.players.values()) {
+      const needsPlayer = this.game.phase !== 'playing' || this.game.alive[player.seat];
+      if (needsPlayer && !player.connected) return false;
+    }
+    return true;
   }
 
   syncTurnTimer({ reset = false } = {}) {
@@ -312,7 +351,7 @@ export class Room {
       return;
     }
     if (this.game.phase === 'setup') {
-      for (let seat = 0; seat < 2; seat++) {
+      for (let seat = 0; seat < this.game.capacity; seat++) {
         if (this.game.secrets[seat] === null) {
           this.game.secrets[seat] = randomSecret(this.game.digits);
         }
@@ -324,8 +363,15 @@ export class Room {
     }
     if (this.game.phase !== 'playing') return;
     const seat = this.game.turn;
+    let target = this.game.target;
+    if (target === null) target = autoTarget(this.game, seat);
+    if (target === null) {
+      this.syncTurnTimer({ reset: true });
+      this.broadcast();
+      return;
+    }
     const num = makeAutoGuess(this.game, seat);
-    const res = applyGuess(this.game, seat, num, { auto: true });
+    const res = applyGuess(this.game, seat, num, { auto: true, target });
     if (!res.ok) {
       this.syncTurnTimer({ reset: true });
       this.broadcast();
@@ -352,10 +398,10 @@ export class Room {
 
   broadcast() {
     if (!this.game) return;
-    const players = [
-      { name: null, connected: false },
-      { name: null, connected: false },
-    ];
+    const players = Array.from({ length: this.game.capacity }, () => ({
+      name: null,
+      connected: false,
+    }));
     for (const player of this.players.values()) {
       players[player.seat] = { name: player.name, connected: player.connected };
     }

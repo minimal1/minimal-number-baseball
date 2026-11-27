@@ -242,7 +242,7 @@ button{font-family:inherit}
 .obdg.ko{background:var(--red2)}
 .obdg.auto{background:#5d275d}
 .myPanel{
-  flex:1;min-width:0;min-height:150px;
+  flex:1;min-width:0;height:clamp(150px,22vh,190px);
   display:flex;flex-direction:column;gap:5px;
   padding:8px;border-radius:14px;
   background:linear-gradient(180deg,#3f4b68,#333c57 60%,#2f3851);
@@ -252,7 +252,10 @@ button{font-family:inherit}
 .fieldHead .chip{font-size:9px;padding:2px 6px}
 .fieldTitle{font-size:12px;font-weight:700;color:var(--gold);letter-spacing:1px}
 .fieldCount{margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap}
-.myList{display:flex;flex-direction:column;gap:5px;min-height:0;overflow-y:auto}
+.myList{
+  display:flex;flex-direction:column;gap:5px;min-height:0;flex:1;
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
 .myrow{
   display:flex;align-items:center;gap:5px;padding:5px 6px;
   border-radius:9px;border:2px solid transparent;animation:rowin .3s;
@@ -985,7 +988,7 @@ const els = {
 };
 
 let S = null, prevS = null, baseline = true, connState = "off";
-let sel = [], pins = new Map(), ws = null, wsTimer = null, intentional = false, lastHistSig = "";
+let sel = [], pins = new Map(), ws = null, wsTimer = null, intentional = false, lastHistSig = "", lastMineLen = 0;
 let pinTipShown = false;
 let turnDeadline = 0, locksDirty = false;
 let mySeat = null, dashOpen = false;
@@ -1951,6 +1954,8 @@ function updateHist() {
     row.append(bd);
     els.myHist.append(row);
   }
+  if (S.mine.length > lastMineLen) els.myHist.scrollTop = els.myHist.scrollHeight;
+  lastMineLen = S.mine.length;
 }
 function resultReasonText(result) {
   if (!result) return "";

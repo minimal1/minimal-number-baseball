@@ -286,6 +286,27 @@ button{font-family:inherit}
 }
 .logTitle{font-size:12px;font-weight:700;color:var(--gold);letter-spacing:1px}
 .logCount{margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap}
+.histToggle{
+  appearance:none;flex:0 0 auto;padding:3px 8px;
+  font-family:'Galmuri11';font-size:9px;font-weight:700;
+  color:var(--gold);background:var(--panelDark);
+  border:2px solid var(--dark);border-radius:7px;
+  box-shadow:0 2px 0 rgba(0,0,0,.5);cursor:pointer;
+}
+.histToggle:hover{filter:brightness(1.15)}
+.histToggle:active{transform:translateY(2px);box-shadow:none}
+#table.expanded{
+  position:fixed;left:50%;transform:translateX(-50%);top:min(var(--hist-top,240px),calc(100dvh - 200px));
+  bottom:calc(52px + env(safe-area-inset-bottom));
+  width:min(456px,calc(100vw - 24px));margin:0;z-index:47;
+  box-shadow:inset 0 0 0 2px rgba(255,205,117,.22),0 0 0 3px rgba(18,20,31,.9),0 16px 36px rgba(0,0,0,.55);
+  animation:histOpen .26s ease-out;
+}
+#table.expanded ~ #playPanel{visibility:hidden}
+@keyframes histOpen{
+  from{clip-path:inset(0 0 72% 0 round 14px)}
+  to{clip-path:inset(0 round 14px)}
+}
 .logTabs{
   display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
   gap:4px;flex:0 0 auto;min-width:0;
@@ -1207,6 +1228,7 @@ button{font-family:inherit}
     <div class="logHead">
       <span class="logTitle">공격 이력</span>
       <span class="logCount" id="logCount"></span>
+      <button id="histToggle" class="histToggle" type="button" aria-controls="table" aria-expanded="false" aria-label="공격 이력 확대">확대</button>
     </div>
     <div class="logTabs" id="logTabs" role="tablist" aria-label="플레이어별 공격 이력"></div>
     <div class="logList" id="logList"></div>
@@ -1337,7 +1359,7 @@ const els = {
   oppName: $("oppName"), oppStatus: $("oppStatus"), oppDot: $("oppDot"),
   youName: $("youName"), youStatus: $("youStatus"),
   banner: $("turnBanner"), bannerText: $("turnText"), turnClock: $("turnClock"), turnSec: $("turnSec"),
-  table: $("table"), roster: $("roster4"), vsRow: $("vsRow"),
+  table: $("table"), roster: $("roster4"), vsRow: $("vsRow"), histToggle: $("histToggle"),
   logTabs: $("logTabs"), logList: $("logList"), logCount: $("logCount"),
   logEmpty: $("logEmpty"), logEmptyMsg: $("logEmptyMsg"),
   play: $("playPanel"), slots: $("slots"), submit: $("submitBtn"), hand: $("hand"),
@@ -1360,6 +1382,7 @@ let sel = [], pins = new Map(), ws = null, wsTimer = null, intentional = false, 
 let pinTipShown = false;
 let turnDeadline = 0, locksDirty = false;
 let mySeat = null, logTab = "all";
+let histExpanded = false;
 let wsGen = 0, pingTimer = null, lastPong = 0;
 let pendingOpt = null, resultDeferred = false;
 let timePending = false, timeDesired = null, timeTimer = null;
@@ -1549,6 +1572,7 @@ function resetRoomState() {
   els.joinModal.classList.add("hidden");
   clearGuess();
   logTab = "all";
+  if (histExpanded) setHistExpanded(false);
 }
 function closeSocket() {
   intentional = true;
@@ -2684,6 +2708,20 @@ function updateHist() {
     els.logList.append(row);
   }
 }
+function setHistExpanded(on) {
+  histExpanded = !!on;
+  if (histExpanded) {
+    els.table.classList.remove("expanded");
+    const top = Math.max(0, Math.round(els.table.getBoundingClientRect().top));
+    els.table.style.setProperty("--hist-top", top + "px");
+    els.table.classList.add("expanded");
+  } else {
+    els.table.classList.remove("expanded");
+  }
+  els.histToggle.textContent = histExpanded ? "축소" : "확대";
+  els.histToggle.setAttribute("aria-expanded", histExpanded ? "true" : "false");
+  els.histToggle.setAttribute("aria-label", histExpanded ? "공격 이력 축소" : "공격 이력 확대");
+}
 function resultReasonText(result) {
   if (!result) return "";
   const who = result.leftName ? shortName(result.leftName, 8) + " 님" : "상대";
@@ -2693,6 +2731,7 @@ function resultReasonText(result) {
 }
 function render() {
   if (!S) return;
+  if (S.phase === "waiting" && histExpanded) setHistExpanded(false);
   const capLabel = Number.isFinite(capacity) ? capacity : 2;
   const dgLabel = Number.isFinite(digits) ? digits : 4;
   els.room.textContent = room;
@@ -3393,6 +3432,24 @@ els.logTabs.addEventListener("click", (e) => {
   logTab = tab.dataset.tab || "all";
   sfx.click();
   updateHist();
+});
+els.histToggle.addEventListener("click", () => {
+  sfx.click();
+  vibrate(10);
+  setHistExpanded(!histExpanded);
+});
+addEventListener("resize", () => {
+  if (histExpanded) setHistExpanded(true);
+});
+addEventListener("keydown", (e) => {
+  if (
+    e.key === "Escape" &&
+    histExpanded &&
+    els.leaveModal.classList.contains("hidden") &&
+    els.joinModal.classList.contains("hidden")
+  ) {
+    setHistExpanded(false);
+  }
 });
 els.createRoom.addEventListener("click", createRoom);
 els.joinRoom.addEventListener("click", openJoin);

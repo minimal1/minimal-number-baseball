@@ -1,22 +1,28 @@
-# 숫자야구 — BALATRO EDITION
+# 숫자야구
 
 친구와 원격으로 즐기는 숫자야구. 1대1 대전과 4인 생존전을 지원한다.
 프론트는 GitHub Pages에 올리는 단일 HTML 파일이고, 방 관리·턴 진행·판정은
 Cloudflare Workers(Durable Objects + WebSocket)가 전담한다.
-UI와 연출은 Balatro 스타일(픽셀 카드, 도트 패널, 카드 쾅/결과 텍스트/찢기/색종이 연출,
-WebAudio 합성음)로 만들었다.
+UI와 연출은 픽셀 카드, 도트 패널, 카드 쾅/결과 텍스트/찢기/색종이 연출,
+WebAudio 합성음으로 만들었다.
 
-- 1대1: 중앙의 큰 `나의 공격` 패널과 왼쪽의 작은 `상대 공격` 패널을 분리해 보여준다.
-- 4인: 왼쪽에 `공유 전적` 피드, 가운데에 내 공격 기록, 위에 4인 로스터를 보여준다.
+- 첫 화면은 로비다. 닉네임을 입력하고 `방 만들기`로 새 방을 만들거나,
+  `게임 참가`에서 친구에게 받은 4~8자리 코드를 입력해 들어간다.
+- 방을 나가면 진행 중인 판은 기권 처리되고 로비로 돌아온다.
+- 가운데 `공격 이력` 패널 하나에 모든 공격을 모아 보여준다. 첫 탭은 `전체`,
+  이어서 플레이어별 탭이 있고, 각 플레이어 탭은 그 플레이어가 받은 공격만 최신순으로 보여준다.
+  각 행에는 `공격자 → 대상`, 숫자 카드, `OUT`/`nS`/`nB`, 자동 투구·K.O. 여부가 나온다.
+- 로비와 게임 상단에 현재 게임 중인 접속자 수를 보여준다.
+  서버의 Presence Durable Object가 방마다 연결된 플레이어를 집계한다.
 - 공격 제출은 `PITCH!`. 상대의 공격은 `INCOMING!` 경고와 피격 연출로 구분한다.
 - 추측 슬롯 위의 자물쇠를 누르면 그 숫자를 고정해 다음 투구에도 같은 자리에 남길 수 있다.
-- 방을 만들 때 비밀 선택 시간과 공격 시간을 각각 1~5분으로 정할 수 있다. 기본은 1분이다.
+- 대기방에서 비밀 선택 시간과 공격 시간을 각각 1~5분으로 정할 수 있다. 기본은 1분이다.
 - 비밀 선택과 매 턴은 서버가 관리하는 제한 시간. 마지막 10초는 빨갛게 경고한다.
   시간을 넘기면 고정한 자리는 유지한 채 나머지 칸만 랜덤으로 채운 자동 PITCH가 나간다.
 - 상대 공격 연출 중에도 메인 화면에서 다음 공격 카드를 미리 고를 수 있다.
-- 내 공격 기록은 패널 안에서 스크롤되고, `크게`/상단 `전적` 다이얼로그에서 상대별 탭으로
-  전체 기록을 볼 수 있다. 4인은 `전체 / P2 / P3 / P4`, 2인은 상대 탭 하나로 나뉜다.
-- 화면 전체는 뷰포트 높이에 고정되고, 대기방과 전적만 각자 내부에서 스크롤된다.
+- 공격 이력은 패널 안에서만 스크롤되고, 2인은 `전체 / 나 / 상대`,
+  4인은 `전체 / P1 / P2 / P3 / P4` 탭으로 나뉜다.
+- 화면 전체는 뷰포트 높이에 고정되고, 대기방과 공격 이력만 각자 내부에서 스크롤된다.
 - 방을 나가면 즉시 기권 처리되고, 연결이 끊기면 15초 유예 후 기권 처리된다.
   유예 안에 같은 pid로 돌아오면 타이머와 판이 그대로 재개된다.
 - 공격 결과와 최종 결과는 별도 오버레이로 나눠서 보여준다.
@@ -31,9 +37,9 @@ baseball/
   docs/index.html        프론트 전체 (단일 파일, 빌드 없음)
   worker/
     src/game.js          순수 게임 로직 (서버·테스트 공용)
-    src/index.js         Worker 진입점 + Durable Object `Room`
+    src/index.js         Worker 진입점 + Durable Object `Room`·`Presence`
     test/                node:test 테스트
-    wrangler.toml        DO 바인딩 ROOM, new_sqlite_classes 마이그레이션
+    wrangler.toml        DO 바인딩 ROOM·PRESENCE, new_sqlite_classes 마이그레이션
     package.json         wrangler devDependency
   README.md
 ```
@@ -68,12 +74,11 @@ baseball/
 - 정확히 맞히면 대상이 즉시 탈락한다. 남은 도전자가 1명이 되면 그 플레이어가 우승한다.
 - 명중하지 못해도 공격 차례는 다음 생존자에게 넘어가고, 지목은 매 턴 새로 한다.
 - 4인전에는 마지막 기회 규칙이 없다. 생존자가 1명 남는 순간 게임이 끝난다.
-- 탈락한 플레이어는 관전 모드로 전환되어 남은 경기와 공유 전적을 볼 수 있다.
+- 탈락한 플레이어는 관전 모드로 전환되어 남은 경기와 공격 이력을 볼 수 있다.
 - 한 판 더는 탈락한 플레이어를 포함해 4명 모두 눌러야 시작된다.
 - 나가거나 15초 넘게 연결이 끊긴 플레이어는 탈락 처리된다.
-- 왼쪽 `공유 전적`, 상단 `전적`, `나의 공격`의 `크게` 버튼에서 공격 기록을 연다.
-  `전체` 탭은 모든 플레이어의 공격·명중·K.O.·자동 투구를, 상대 탭은 나와 그 상대가
-  주고받은 공격만 최신순으로 보여준다.
+- 가운데 `공격 이력`의 `전체` 탭은 모든 플레이어의 공격·명중·K.O.·자동 투구를,
+  플레이어 탭은 그 플레이어가 받은 공격만 최신순으로 보여준다.
 
 ## 로컬 실행
 
@@ -94,17 +99,19 @@ cd docs
 python3 -m http.server 8000
 ```
 
-- 1대1: 브라우저 탭 두 개에서 `http://localhost:8000/?d=4` 를 연다.
-- 4인: 브라우저 탭 네 개에서 `http://localhost:8000/?d=4&p=4` 를 연다.
-- `localhost`/`127.0.0.1`에서는 자동으로 `ws://<host>:8787` 에 접속한다.
+- 1대1: 첫 탭에서 `http://localhost:8000/` 을 열고 닉네임을 입력한 뒤 `방 만들기`를 누른다.
+  나머지 탭에서는 `게임 참가`를 눌러 방 코드를 입력한다.
+- 4인: 첫 탭을 `http://localhost:8000/?p=4` 로 열어 방을 만들거나,
+  대기방에서 `4인`을 눌러 새 4인 방을 만든 뒤 코드를 공유한다.
+- `localhost`/`127.0.0.1`에서는 방에 들어갈 때 자동으로 `ws://<host>:8787` 에 접속한다.
 - pid가 sessionStorage에 저장되므로 탭마다 다른 플레이어로 인식된다.
 
-같은 방 링크를 공유해야 하며, 4인 방은 `p=4`가 포함된 링크를 사용한다.
+초대 링크(`?room=CODE`)로 들어오면 로비의 참가 코드 칸에 코드가 미리 채워진다.
 방의 인원 수는 첫 입장자의 `p` 값으로 정해진다.
 
 ## 데모 모드
 
-- `?demo=1` 로 열면 서버 없이 1대1 CPU와 대전하며 UI/연출을 확인할 수 있다.
+- `?demo=1` 로 열면 로비에서 방을 만들었을 때 서버 없이 1대1 CPU와 대전하며 UI/연출을 확인할 수 있다.
 - `?demo=1&p=4` 는 나 1명 + CPU 3명으로 4인 생존전을 체험한다.
 - `WORKER_URL`이 비어 있고 localhost가 아닌 경우에도 자동으로 데모 모드로 동작한다.
 - 데모에서도 비밀 선택/턴 1분 타이머와 락을 유지하는 자동 PITCH가 동작한다.
@@ -124,8 +131,9 @@ npx wrangler login
 npm run deploy
 ```
 
-`wrangler.toml`에 Durable Object 바인딩과 `new_sqlite_classes = ["Room"]` 마이그레이션이
-들어 있어 첫 배포 때 방 저장소가 함께 생성된다. 별도 D1/KV 설정은 필요 없다.
+`wrangler.toml`에 `ROOM`/`PRESENCE` Durable Object 바인딩과
+`v1`(`Room`), `v2`(`Presence`) `new_sqlite_classes` 마이그레이션이 들어 있다.
+`npm run deploy`가 마이그레이션을 함께 적용하므로 별도 D1/KV 설정은 필요 없다.
 `ALLOWED_ORIGIN`은 GitHub Pages Origin인 `https://minimal1.github.io`로 설정되어 있다.
 커스텀 도메인을 쓰거나 여러 Origin을 허용하려면 쉼표로 추가한다.
 
@@ -139,6 +147,7 @@ ALLOWED_ORIGIN = "https://minimal1.github.io,https://<custom-domain>"
 
 배포가 끝나면 Cloudflare가 출력하는 `https://number-baseball.<계정-서브도메인>.workers.dev`
 주소를 확인한다. 이 주소의 `https://`를 `wss://`로 바꾼 값이 프론트의 `WORKER_URL`이다.
+`https://<worker>/stats`가 `{"online":N}`을 돌려주면 접속자 집계도 정상이다.
 
 ### GitHub Pages
 
@@ -152,8 +161,9 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 3. 변경 사항을 `main` 브랜치에 push한다.
    `.github/workflows/deploy-pages.yml`이 `docs/`를 Pages 아티팩트로 배포한다.
    Pages 설정 전에 push했다면 설정 후 Actions에서 `Deploy Pages`를 다시 실행한다.
-4. `https://minimal1.github.io/minimal-number-baseball/`에 접속해 방 코드가 담긴 URL을 친구에게 보낸다.
-   4인 방은 `?p=4`가 붙은 URL을 공유한다.
+4. `https://minimal1.github.io/minimal-number-baseball/`에 접속해 닉네임을 입력하고
+   `방 만들기`를 누른 뒤, 대기방의 코드나 링크를 친구에게 보낸다.
+   친구는 `게임 참가`에서 코드를 입력하거나, 초대 링크를 열어 미리 채워진 코드로 참가한다.
 
 `WORKER_URL`이 비어 있으면 운영 Pages에서도 자동으로 데모 모드가 열린다.
 그래서 실제 대전 배포 전에 반드시 Worker 주소를 먼저 넣는다.
@@ -167,6 +177,7 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 ## 메시지 프로토콜
 
 접속: `wss://.../ws?room=CODE&d=4&p=4`
+접속자 수: `GET https://.../stats` → `{ "online": N }`
 
 | 방향 | 메시지 |
 | --- | --- |
@@ -191,7 +202,7 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 
 - `players[]`: `{seat,name,connected,alive,left,secretSet,isMe,isTurn,rematch,graceLeftMs}`
 - `setupMin`/`turnMin`: 대기방에서 정한 비밀 선택/공격 제한 시간(분, 1~5)
-- `feed[]`: `{by,target,num,s,b,auto?,ko?}` — 좌석 기준 시간순 공유 전적
+- `feed[]`: `{by,target,num,s,b,auto?,ko?}` — 좌석 기준 시간순 공격 이력
 - `target`: 현재 차례 플레이어가 지목한 좌석. 아직 없으면 `null`
 - `turnSeat`: 현재 공격 차례 좌석. 게임 종료 시 `null`
 - `winnerSeat`: 우승 좌석. 무승부/진행 중에는 `null`
@@ -206,6 +217,10 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 
 서버는 phase가 `over`가 되기 전에는 어떤 상대의 비밀 숫자도 메시지에 담지 않는다.
 메시지는 최대 300자, 이름은 12자로 제한한다. 5번째 접속자는 `full`을 받고 연결이 닫힌다.
+
+`/stats`는 `Origin`이 `ALLOWED_ORIGIN`에 포함될 때만 CORS 응답을 주고,
+`Presence` Durable Object가 방별로 연결된 플레이어를 집계해 `online`을 돌려준다.
+프론트는 로비와 게임 상단에서 이 값을 15초마다 갱신한다.
 
 ## 재접속
 
@@ -225,13 +240,13 @@ cd worker
 npm test
 ```
 
-`node:test` 기반 50개 테스트가 1대1/4인 판정, 시작 버튼, 지목과 즉시 탈락, 최후 생존자,
+`node:test` 기반 56개 테스트가 1대1/4인 판정, 시작 버튼, 지목과 즉시 탈락, 최후 생존자,
 마지막 기회/무승부, 재대결 초기화, 시점별 state, 상대 비밀 비노출,
 1~5분 비밀 선택/턴 타이머와 락 유지 자동 투구, 4인실 정원 초과,
-나가기/끊김 기권과 재접속 유예 취소를 검사한다.
+나가기/끊김 기권과 재접속 유예 취소, Presence 집계·만료·`/stats` CORS를 검사한다.
 
 ## 참고
 
-- Durable Object 상태는 메모리에 있다. 진행 중 예기치 않은 DO 재시작(배포 등)이 있으면 판이 초기화될 수 있다.
-  같은 탭에서의 재접속은 지원한다.
+- `Room`의 판 상태는 메모리에 있다. 진행 중 예기치 않은 DO 재시작(배포 등)이 있으면 판이 초기화될 수 있다.
+  같은 탭에서의 재접속은 지원한다. `Presence`의 접속자 집계는 DO storage에 저장된다.
 - 효과음은 WebAudio로 즉석 합성하며 파일을 쓰지 않는다. 우하단 `♪` 버튼으로 음소거할 수 있다.

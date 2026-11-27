@@ -458,9 +458,11 @@ button{font-family:inherit}
   animation:dangerpulse .85s ease-in-out infinite alternate;
 }
 #ovInner{
-  display:flex;flex-direction:column;align-items:center;gap:14px;
-  width:100%;max-width:480px;padding:24px 16px;max-height:100dvh;
-  overflow-x:hidden;overflow-x:clip;overflow-y:auto;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:clamp(8px,2.4dvh,14px);
+  width:100%;max-width:480px;height:100dvh;min-height:0;
+  padding:calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));
+  overflow:hidden;
   position:relative;z-index:2;
 }
 .incBanner{
@@ -509,11 +511,11 @@ button{font-family:inherit}
   padding:4px 9px;border:2px solid var(--red);border-radius:7px;
   background:#5b1f2b;color:#ffd9d9;box-shadow:0 3px 0 rgba(0,0,0,.5);
 }
-.ovcards{display:flex;gap:clamp(6px,2.5vw,12px);padding:6px 0;min-height:110px;align-items:center;justify-content:center}
+.ovcards{display:flex;gap:clamp(6px,2.5vw,12px);padding:6px 0;min-height:clamp(86px,20dvh,110px);align-items:center;justify-content:center}
 .ovcards .card{width:clamp(50px,15vw,64px);margin-left:0;cursor:default}
 .ovcards .card .rank{font-size:clamp(17px,6vw,23px)}
 .tcard{position:relative;flex:0 0 auto}
-.ovlines{display:flex;flex-direction:column;align-items:center;gap:10px;min-height:64px}
+.ovlines{display:flex;flex-direction:column;align-items:center;gap:10px;min-height:clamp(50px,12dvh,64px)}
 .bigtxt{
   font-family:'Press Start 2P','Galmuri11',monospace;font-size:clamp(24px,8vw,34px);
   text-shadow:3px 3px 0 var(--dark);
@@ -785,6 +787,38 @@ button{font-family:inherit}
   15%{transform:translate(-50%,-78%) scale(1.18);opacity:1}
   55%{transform:translate(-50%,-86%) scale(1);opacity:1}
   100%{transform:translate(-50%,-130%) scale(1);opacity:0}
+}
+@media (max-height:640px){
+  #ovInner{gap:8px;padding:calc(10px + env(safe-area-inset-top)) 14px calc(10px + env(safe-area-inset-bottom))}
+  .ovtitle{font-size:12px;padding:4px 10px}
+  .autoTag{font-size:10px;padding:3px 7px}
+  .ovcards{min-height:74px;padding:2px 0}
+  .ovcards .card{width:clamp(42px,13vw,54px)}
+  .ovcards .card .rank{font-size:clamp(15px,5vw,19px)}
+  .ovlines{gap:6px;min-height:0}
+  .bigtxt{font-size:clamp(20px,7vw,27px)}
+  .subtxt{font-size:12px}
+  .reveal{gap:5px;margin-top:0}
+  .revealRow .card{width:32px}
+}
+@media (max-height:480px){
+  #ovInner{gap:5px;padding:calc(6px + env(safe-area-inset-top)) 12px calc(6px + env(safe-area-inset-bottom))}
+  .ovtitle{font-size:11px;padding:3px 9px;border-width:2px}
+  .autoTag{font-size:9px;padding:2px 6px}
+  .ovcards{min-height:54px;padding:0}
+  .ovcards .card{width:38px;border-width:2px;border-radius:5px}
+  .ovcards .card .rank{font-size:13px}
+  .ovlines{gap:3px}
+  .bigtxt{font-size:17px;text-shadow:2px 2px 0 var(--dark)}
+  .subtxt{font-size:11px}
+  .incBanner{top:calc(6px + env(safe-area-inset-top));padding:5px 9px;font-size:9px}
+  .incBanner .warn{width:16px;height:16px;font-size:9px}
+  .reveal{gap:3px}
+  .revealLabel{font-size:10px}
+  .revealRow{gap:5px}
+  .revealRow .card{width:26px}
+  .revealRow .card .rank{font-size:10px}
+  .hint{font-size:9px}
 }
 @media (max-width:360px){
   .hdr{gap:4px}

@@ -192,7 +192,79 @@ button{font-family:inherit}
 @keyframes clockblink{
   50%{box-shadow:0 0 0 2px rgba(232,70,90,.8),0 0 16px rgba(232,70,90,.6);transform:scale(1.06)}
 }
-#table{display:flex;gap:8px;align-items:stretch;flex:1 1 0;min-height:0}
+#table{flex:1 1 0;min-height:0;min-width:0}
+.logPanel{
+  display:flex;flex-direction:column;gap:5px;
+  padding:8px;border-radius:14px;
+  background:linear-gradient(180deg,#3f4b68,#333c57 60%,#2f3851);
+  box-shadow:inset 0 0 0 2px rgba(255,205,117,.14),0 5px 0 rgba(0,0,0,.5);
+}
+.logHead{
+  display:flex;align-items:center;gap:6px;padding:0 2px 5px;
+  border-bottom:2px dashed rgba(255,205,117,.22);
+}
+.logTitle{font-size:12px;font-weight:700;color:var(--gold);letter-spacing:1px}
+.logCount{margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap}
+.logTabs{
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
+  gap:4px;flex:0 0 auto;min-width:0;
+}
+.logTab{
+  appearance:none;min-width:0;padding:4px 5px;
+  font-family:'Galmuri11';font-size:9px;font-weight:700;line-height:1.2;
+  color:var(--muted);background:var(--panelDark);
+  border:2px solid var(--dark);border-radius:7px;
+  box-shadow:0 2px 0 rgba(0,0,0,.5);cursor:pointer;
+  overflow:hidden;white-space:nowrap;
+}
+.logTab:hover{filter:brightness(1.13)}
+.logTab.on{color:var(--dark);background:var(--gold);box-shadow:0 2px 0 var(--dark)}
+.logTab.turn:not(.on){color:var(--gold);border-color:#8a5a12}
+.logTab.out:not(.on){color:var(--red);border-color:#6d2734}
+.logTab .ltSeat{
+  display:block;font-family:'Press Start 2P';font-size:5px;
+  color:var(--dim);letter-spacing:0;line-height:1.5;
+}
+.logTab.on .ltSeat{color:#6b5320}
+.logTab .ltName{display:block;overflow:hidden;text-overflow:ellipsis}
+.logList{
+  display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-height:0;
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px;
+}
+.hrow{
+  display:flex;align-items:center;gap:5px;padding:4px 6px;
+  min-width:0;border-radius:8px;border:2px solid transparent;animation:rowin .3s;
+}
+.hrow.latest{
+  background:linear-gradient(90deg,rgba(255,205,117,.12),rgba(255,205,117,.03));
+  border-color:rgba(255,205,117,.55);
+}
+.hrow.recv.latest{border-color:rgba(232,70,90,.6);background:linear-gradient(90deg,rgba(232,70,90,.18),rgba(232,70,90,.04))}
+.hrow.ko{background:rgba(232,70,90,.18);border-color:rgba(232,70,90,.55)}
+.hrow:not(:last-child):not(.latest){border-bottom:2px dotted rgba(148,176,194,.16);border-radius:6px}
+.hrow.hit{background:rgba(232,70,90,.52);box-shadow:0 0 0 2px var(--red),0 0 16px rgba(232,70,90,.6)}
+.hwho{
+  display:flex;align-items:center;gap:3px;min-width:0;
+  flex:0 1 auto;max-width:104px;font-size:9px;color:var(--muted);line-height:1.2;
+}
+.hwho b{
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--cyan);font-weight:700;
+}
+.hwho .harrow{color:var(--gold);flex:0 0 auto}
+.hcards{display:flex;flex:0 0 auto}
+.hrow .card.small{width:clamp(18px,5vw,23px);margin-left:-6px;border-width:2px;border-radius:4px;box-shadow:0 2px 0 rgba(0,0,0,.42)}
+.hrow .card.small:first-child{margin-left:0}
+.hrow .card.small .rank{font-size:clamp(7px,2.2vw,9px)}
+.hres{margin-left:auto;display:flex;gap:2px;flex:0 0 auto}
+.hrow .bdg{font-size:8px;padding:3px 4px;border-width:2px}
+.hmeta{display:flex;gap:2px;flex:0 0 auto}
+.hko{font-family:'Press Start 2P';font-size:6px;color:var(--red);flex:0 0 auto}
+.hauto{font-size:8px;color:var(--red);flex:0 0 auto}
+.logEmpty{
+  display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;
+  gap:9px;text-align:center;padding:6px 4px;min-height:56px;
+}
 .oppPanel{
   width:clamp(86px,22vw,98px);flex:0 0 auto;min-height:0;
   display:flex;flex-direction:column;gap:6px;
@@ -829,6 +901,10 @@ button{font-family:inherit}
   .hand .card{margin-left:0}
   .pcard .nm{font-size:12px}
   #turnBanner{font-size:13px}
+  .logTitle{font-size:11px}
+  .hwho{max-width:82px;font-size:8px}
+  .hrow .card.small{width:18px;margin-left:-5px}
+  .hrow .bdg{font-size:7px;padding:3px 3px}
   .turnClock{font-size:7px;padding:3px 5px;gap:3px}
   .turnClock .tcSec{font-size:9px}
   #table{gap:6px}
@@ -863,6 +939,10 @@ button{font-family:inherit}
   #turnBanner{font-size:13px;min-height:20px;padding:2px}
   .turnClock{font-size:7px;padding:3px 5px;gap:3px}
   .turnClock .tcSec{font-size:9px}
+  .logPanel{padding:6px;gap:4px}
+  .logHead{padding-bottom:3px}
+  .logList{gap:3px}
+  .hrow{padding:3px 5px}
   .myPanel{padding:6px;gap:4px}
   .fieldHead{padding-bottom:3px}
   .myList{gap:3px}
@@ -901,6 +981,11 @@ button{font-family:inherit}
   .pcard4{min-height:56px;padding:3px 2px}
   .pcard4 .p4name{font-size:9px}
   #turnBanner{font-size:12px}
+  .logPanel{padding:5px;gap:3px}
+  .logTabs{gap:3px}
+  .logTab{padding:3px 4px;font-size:8px}
+  .hrow{padding:3px 4px;gap:4px}
+  .hrow .card.small{width:19px}
   .myPanel{padding:5px;gap:3px}
   .fieldTitle{font-size:11px}
   .fieldCount{font-size:9px}
@@ -937,7 +1022,6 @@ button{font-family:inherit}
       <button id="copyBtn" class="minibtn" type="button">복사</button>
     </div>
     <div id="digitsBadge" class="panel badge-d">4자리</div>
-    <button id="dashBtn" class="minibtn dashBtn hidden" type="button">전적</button>
     <div id="connDot" class="dot" title="연결 상태"></div>
   </header>
 
@@ -1009,25 +1093,17 @@ button{font-family:inherit}
     <span id="turnClock" class="turnClock hidden"><span class="tcLabel">TIME</span><span class="tcSec" id="turnSec">60</span></span>
   </div>
 
-  <section id="table">
-    <aside class="panel oppPanel">
-      <div class="railHead"><span class="sq"></span><span id="railTitle">상대 공격</span><span class="railCount" id="oppHistCount"></span></div>
-      <div class="railEmpty" id="oppHistEmpty">아직<br>없음</div>
-      <div class="railList" id="oppHist"></div>
-    </aside>
-    <section class="panel myPanel">
-      <div class="fieldHead">
-        <span class="chip you">나</span>
-        <span class="fieldTitle">나의 공격</span>
-        <span class="fieldCount" id="myHistCount"></span>
-        <button id="histBtn" class="minibtn histBtn" type="button" aria-label="공격 전적 크게 보기">크게</button>
-      </div>
-      <div class="myList" id="myHist"></div>
-      <div class="fieldEmpty" id="myHistEmpty">
-        <div class="ghostCards"><i></i><i></i><i></i><i></i></div>
-        <div class="ghostMsg" id="myHistEmptyMsg">아직 내 공격이 없어요</div>
-      </div>
-    </section>
+  <section id="table" class="panel logPanel">
+    <div class="logHead">
+      <span class="logTitle">공격 이력</span>
+      <span class="logCount" id="logCount"></span>
+    </div>
+    <div class="logTabs" id="logTabs" role="tablist" aria-label="플레이어별 공격 이력"></div>
+    <div class="logList" id="logList"></div>
+    <div class="logEmpty" id="logEmpty">
+      <div class="ghostCards"><i></i><i></i><i></i><i></i></div>
+      <div class="ghostMsg" id="logEmptyMsg">아직 공격 기록이 없어요</div>
+    </div>
   </section>
 
   <section id="playPanel">
@@ -1090,19 +1166,6 @@ button{font-family:inherit}
   </div>
 </div>
 
-<div id="dashModal" class="modalWrap hidden">
-  <div class="panel dashPanel">
-    <div class="dashHead">
-      <span class="dashTitle">공격 전적</span>
-      <button id="dashClose" class="minibtn" type="button">닫기</button>
-    </div>
-    <div class="dashPlayers" id="dashPlayers"></div>
-    <div class="dashTabs" id="dashTabs" role="tablist" aria-label="상대별 공격 전적"></div>
-    <div class="dashLabel" id="dashLabel">공격 타임라인</div>
-    <div class="dashList" id="dashList"></div>
-  </div>
-</div>
-
 <script>
 "use strict";
 const WORKER_URL = "wss://number-baseball.jcm940308.workers.dev";
@@ -1142,10 +1205,8 @@ const els = {
   youName: $("youName"), youStatus: $("youStatus"),
   banner: $("turnBanner"), bannerText: $("turnText"), turnClock: $("turnClock"), turnSec: $("turnSec"),
   table: $("table"), roster: $("roster4"), vsRow: $("vsRow"),
-  oppHist: $("oppHist"), oppHistEmpty: $("oppHistEmpty"), oppHistCount: $("oppHistCount"),
-  railTitle: $("railTitle"),
-  myHist: $("myHist"), myHistEmpty: $("myHistEmpty"), myHistEmptyMsg: $("myHistEmptyMsg"),
-  myHistCount: $("myHistCount"), histBtn: $("histBtn"),
+  logTabs: $("logTabs"), logList: $("logList"), logCount: $("logCount"),
+  logEmpty: $("logEmpty"), logEmptyMsg: $("logEmptyMsg"),
   play: $("playPanel"), slots: $("slots"), submit: $("submitBtn"), hand: $("hand"),
   mySecretRow: $("mySecretRow"), mySecretCards: $("mySecretCards"),
   preHint: $("preHintMain"),
@@ -1157,16 +1218,15 @@ const els = {
   leaveBtn: $("leaveBtn"), leaveModal: $("leaveModal"), leaveCancel: $("leaveCancel"), leaveOk: $("leaveOk"),
   netBanner: $("netBanner"), netText: $("netText"), netLeave: $("netLeave"),
   loader: $("loader"), loadTitle: $("loadTitle"), loadSub: $("loadSub"), loadRetry: $("loadRetry"),
-  toast: $("toast"), dashBtn: $("dashBtn"), dashModal: $("dashModal"), dashClose: $("dashClose"),
-  dashPlayers: $("dashPlayers"), dashList: $("dashList"), dashTabs: $("dashTabs"), dashLabel: $("dashLabel"),
+  toast: $("toast"),
   targetRow: $("targetRow"), targetName: $("targetName"), targetLabel: $("targetLabel")
 };
 
 let S = null, prevS = null, baseline = true, connState = "off";
-let sel = [], pins = new Map(), ws = null, wsTimer = null, intentional = false, lastHistSig = "", lastMineLen = 0;
+let sel = [], pins = new Map(), ws = null, wsTimer = null, intentional = false, lastHistSig = "";
 let pinTipShown = false;
 let turnDeadline = 0, locksDirty = false;
-let mySeat = null, dashOpen = false, dashTab = null;
+let mySeat = null, logTab = "all";
 let wsGen = 0, pingTimer = null, lastPong = 0;
 let pendingOpt = null, resultDeferred = false;
 let timePending = false, timeDesired = null, timeTimer = null;
@@ -1303,7 +1363,7 @@ function showReceivedHit() {
   void els.mySecretRow.offsetWidth;
   els.mySecretRow.classList.add("hit");
   setTimeout(() => els.mySecretRow.classList.remove("hit"), 600);
-  const lastOpp = els.oppHist.querySelector(".orow.latest");
+  const lastOpp = els.logList.querySelector(".hrow.latest.recv");
   if (lastOpp) {
     lastOpp.classList.add("hit");
     setTimeout(() => lastOpp.classList.remove("hit"), 650);
@@ -2060,11 +2120,11 @@ function shortName(name, n) {
 function playerAt(seat) {
   return (S && S.players || []).find((p) => p.seat === seat) || null;
 }
-function actorLabel(p) {
+function logActorName(p) {
   if (!p) return "?";
   if (p.isMe) return "나";
-  if (capacity <= 2) return "상대";
-  return "P" + (p.seat + 1);
+  if (p.name) return shortName(p.name, capacity > 2 ? 4 : 5);
+  return capacity > 2 ? "P" + (p.seat + 1) : "상대";
 }
 function canPickTarget(p) {
   return capacity > 2 && p && !p.isMe && p.alive && S && S.phase === "playing" && S.myTurn;
@@ -2161,199 +2221,89 @@ function renderWait() {
           ? joined + "/" + capacity + "명 입장"
           : "모두 입장 완료! 시작하세요";
 }
-function dashOpponents() {
-  return (S?.players || []).filter((p) => !p.isMe);
+function normalizeLogTab() {
+  if (logTab === "all") return;
+  if ((S?.players || []).some((p) => String(p.seat) === logTab)) return;
+  logTab = "all";
 }
-function normalizeDashTab(opps) {
-  const valid = opps.some((p) => String(p.seat) === dashTab);
-  if (capacity > 2) return dashTab === "all" || valid ? dashTab : "all";
-  if (valid) return dashTab;
-  return String(opps[0]?.seat ?? "all");
-}
-function renderDash() {
-  if (!dashOpen || !S) return;
-  const opps = dashOpponents();
-  dashTab = normalizeDashTab(opps);
-  els.dashPlayers.innerHTML = "";
+function renderLogTabs() {
+  els.logTabs.innerHTML = "";
+  const mk = (key, name, seat, p) => {
+    let cls = "logTab";
+    if (logTab === key) cls += " on";
+    if (p && !p.alive) cls += " out";
+    else if (p && p.isTurn) cls += " turn";
+    const b = el("button", cls);
+    b.type = "button";
+    b.dataset.tab = key;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", logTab === key ? "true" : "false");
+    b.setAttribute("aria-label", key === "all" ? "전체 공격 이력" : name + " 피격 이력");
+    if (seat) b.append(el("span", "ltSeat", seat));
+    b.append(el("span", "ltName", name));
+    if (p) b.title = (p.name || "빈자리") + (!p.alive ? " · 탈락" : p.isTurn ? " · 차례" : "");
+    els.logTabs.append(b);
+  };
+  const four = capacity > 2;
+  mk("all", "전체", four ? "ALL" : "", null);
   for (const p of S.players || []) {
-    const row = el("div", "dashP" + (p.isMe ? " me" : "") + (!p.alive ? " out" : ""));
-    row.append(el("span", "dpSeat", "P" + (p.seat + 1)));
-    row.append(el("span", "dpName", p.name || "빈자리"));
-    row.append(el("span", "dpTag", p.left ? "나감" : !p.alive ? "탈락" : !p.connected ? "끊김" : p.isTurn ? "차례" : "생존"));
-    els.dashPlayers.append(row);
+    const name = p.isMe ? "나" : p.name ? shortName(p.name, four ? 5 : 7) : "P" + (p.seat + 1);
+    mk(String(p.seat), name, four ? "P" + (p.seat + 1) : "", p);
   }
-  els.dashTabs.innerHTML = "";
-  els.dashTabs.classList.toggle("multi", capacity > 2);
-  if (capacity > 2) {
-    const all = el("button", "dashTab" + (dashTab === "all" ? " on" : ""), "전체");
-    all.type = "button";
-    all.dataset.tab = "all";
-    all.setAttribute("role", "tab");
-    all.setAttribute("aria-selected", dashTab === "all" ? "true" : "false");
-    all.setAttribute("aria-label", "전체 공격 전적");
-    els.dashTabs.append(all);
-  }
-  for (const p of opps) {
-    const key = String(p.seat);
-    let cls = "dashTab";
-    if (dashTab === key) cls += " on";
-    if (!p.alive) cls += " out";
-    else if (p.isTurn) cls += " turn";
-    const nm = p.name ? shortName(p.name, capacity > 2 ? 5 : 7) : capacity > 2 ? "P" + (p.seat + 1) : "상대";
-    const tab = el("button", cls, capacity > 2 ? null : "vs " + nm);
-    if (capacity > 2) {
-      tab.append(el("span", "dtSeat", "P" + (p.seat + 1)));
-      tab.append(el("span", "dtName", nm));
-    }
-    tab.type = "button";
-    tab.dataset.tab = key;
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-selected", dashTab === key ? "true" : "false");
-    tab.title = (p.name || "빈자리") + (!p.alive ? " · 탈락" : p.isTurn ? " · 차례" : "");
-    tab.setAttribute("aria-label", (p.name || "P" + (p.seat + 1)) + " 공격 전적");
-    els.dashTabs.append(tab);
-  }
-  const me = mySeat ?? (S.players || []).find((p) => p.isMe)?.seat ?? 0;
-  let feed = S.feed || [];
-  let label = capacity > 2 ? "전체 공격 타임라인" : "전체 공격 기록";
-  if (dashTab !== "all") {
-    const opp = Number(dashTab);
-    feed = feed.filter((g) => (g.by === me && g.target === opp) || (g.by === opp && g.target === me));
-    const op = playerAt(opp);
-    label = (op?.name ? shortName(op.name, 7) : "P" + (opp + 1)) + "와 주고받은 공격";
-  }
-  const sent = feed.filter((g) => g.by === me).length;
-  const got = feed.length - sent;
-  els.dashLabel.textContent = label + (feed.length
-    ? " · " + feed.length + "회" + (dashTab === "all" ? "" : " (나 " + sent + " / 상대 " + got + ")")
-    : "");
-  els.dashList.innerHTML = "";
-  if (!feed.length) {
-    els.dashList.append(el("div", "dashEmpty", dashTab === "all" ? "아직 공격 기록이 없어요" : "이 상대와 주고받은 공격이 아직 없어요"));
-    return;
-  }
+}
+function updateHist() {
+  if (!S) return;
+  normalizeLogTab();
+  const allFeed = S.feed || [];
+  const feed = logTab === "all" ? allFeed : allFeed.filter((g) => g.target === Number(logTab));
+  const sig = JSON.stringify([
+    S.phase, S.digits, capacity, logTab, allFeed,
+    (S.players || []).map((p) => [p.name, p.alive, p.connected, p.isTurn]),
+  ]);
+  if (sig === lastHistSig) return;
+  lastHistSig = sig;
+  renderLogTabs();
+  const active = logTab === "all" ? null : playerAt(Number(logTab));
+  els.logCount.textContent = feed.length
+    ? (active ? (active.isMe ? "내가 받은 " : shortName(active.name || "P" + (active.seat + 1), 5) + " 피격 ") : "전체 ") + feed.length + "회"
+    : "";
+  els.logEmpty.classList.toggle("hidden", feed.length > 0);
+  els.logList.classList.toggle("hidden", feed.length === 0);
+  els.logEmpty.querySelectorAll("i").forEach((g, i) => g.classList.toggle("hidden", i >= (S.digits || digits)));
+  els.logEmptyMsg.textContent = allFeed.length
+    ? (active
+        ? (active.isMe ? "내가 받은 공격이 아직 없어요" : shortName(active.name || "이 플레이어", 6) + " 님이 받은 공격이 아직 없어요")
+        : "아직 공격 기록이 없어요")
+    : S.phase === "setup"
+      ? "비밀을 정하면 공격이 시작돼요"
+      : "아직 공격 기록이 없어요";
+  els.logList.innerHTML = "";
   for (let i = feed.length - 1; i >= 0; i--) {
     const g = feed[i];
     const by = playerAt(g.by);
     const to = playerAt(g.target);
-    const row = el("div", "drow" + (g.ko ? " ko" : ""));
+    const recv = g.target === mySeat;
+    const row = el("div", "hrow" + (i === feed.length - 1 ? " latest" : "") + (recv ? " recv" : "") + (g.ko ? " ko" : ""));
     row.title = (by?.name || "?") + " → " + (to?.name || "?");
-    const who = el("div", "dwho");
-    who.append(el("b", null, actorLabel(by)));
-    who.append(document.createTextNode(" → "));
-    who.append(el("b", null, actorLabel(to)));
+    const who = el("div", "hwho");
+    who.append(el("b", null, logActorName(by)));
+    who.append(el("span", "harrow", "→"));
+    who.append(el("b", null, logActorName(to)));
     row.append(who);
-    const cards = el("div", "dcards");
+    const cards = el("div", "hcards");
     for (const ch of String(g.num)) cards.append(miniCard(ch));
     row.append(cards);
-    const res = el("div", "dres");
+    const res = el("div", "hres");
     if (g.s + g.b === 0) res.append(el("span", "bdg out", "OUT"));
     else {
       if (g.s) res.append(el("span", "bdg s", g.s + "S"));
       if (g.b) res.append(el("span", "bdg b", g.b + "B"));
     }
     row.append(res);
-    if (g.ko) row.append(el("span", "dko", "K.O."));
-    else if (g.auto) row.append(el("span", "dauto", "자동"));
-    els.dashList.append(row);
+    if (g.ko) row.append(el("span", "hko", "K.O."));
+    else if (g.auto) row.append(el("span", "hauto", "자동"));
+    els.logList.append(row);
   }
-}
-function openDash() {
-  if (!S || S.phase === "waiting") return;
-  dashOpen = true;
-  dashTab = null;
-  els.dashModal.classList.remove("hidden");
-  renderDash();
-  sfx.click();
-}
-function closeDash() {
-  dashOpen = false;
-  els.dashModal.classList.add("hidden");
-}
-function updateHist() {
-  const sig = JSON.stringify([
-    S.phase, S.digits, S.mine, S.theirs, S.feed,
-    (S.players || []).map((p) => [p.name, p.alive, p.connected, p.isTurn]),
-  ]);
-  if (sig === lastHistSig) return;
-  lastHistSig = sig;
-  els.oppHist.innerHTML = "";
-  els.myHist.innerHTML = "";
-  const feed = capacity > 2 ? (S.feed || []) : [];
-  const rail = els.oppHist.closest(".oppPanel");
-  rail.classList.toggle("feedRail", capacity > 2);
-  els.railTitle.textContent = capacity > 2 ? "공유 전적" : "상대 공격";
-  const railLen = capacity > 2 ? feed.length : S.theirs.length;
-  els.oppHistEmpty.classList.toggle("hidden", railLen > 0);
-  els.myHistEmpty.classList.toggle("hidden", S.mine.length > 0);
-  els.myHistEmpty.querySelectorAll("i").forEach((g, i) => g.classList.toggle("hidden", i >= (S.digits || digits)));
-  els.oppHistCount.textContent = railLen ? String(railLen) : "";
-  els.myHistCount.textContent = S.mine.length ? S.mine.length + "회" : "";
-  els.myHistEmptyMsg.textContent = S.phase === "setup" ? "비밀을 정하면 공격이 시작돼요" : "아직 내 공격이 없어요";
-
-  if (capacity > 2) {
-    for (let i = feed.length - 1; i >= 0; i--) {
-      const g = feed[i];
-      const row = el("div", "frow" + (i === feed.length - 1 ? " latest" : "") + (g.ko ? " ko" : ""));
-      const who = el("div", "fwho");
-      who.append(el("b", null, "P" + (g.by + 1)));
-      who.append(el("span", "farrow", "→"));
-      who.append(el("b", null, "P" + (g.target + 1)));
-      row.append(who);
-      const cw = el("div", "ocards");
-      for (const ch of String(g.num)) cw.append(miniCard(ch));
-      row.append(cw);
-      const bd = el("div", "obdgs");
-      if (g.s + g.b === 0) bd.append(el("span", "obdg out", "OUT"));
-      else {
-        if (g.s) bd.append(el("span", "obdg s", g.s + "S"));
-        if (g.b) bd.append(el("span", "obdg b", g.b + "B"));
-      }
-      if (g.ko) bd.append(el("span", "obdg ko", "K.O."));
-      else if (g.auto) bd.append(el("span", "obdg auto", "자동"));
-      row.append(bd);
-      els.oppHist.append(row);
-    }
-  } else {
-    for (let i = S.theirs.length - 1; i >= 0; i--) {
-      const g = S.theirs[i];
-      const row = el("div", "orow" + (i === S.theirs.length - 1 ? " latest" : ""));
-      const cw = el("div", "ocards");
-      for (const ch of String(g.num)) cw.append(miniCard(ch));
-      row.append(cw);
-      const bd = el("div", "obdgs");
-      if (g.s + g.b === 0) bd.append(el("span", "obdg out", "OUT"));
-      else {
-        if (g.s) bd.append(el("span", "obdg s", g.s + "S"));
-        if (g.b) bd.append(el("span", "obdg b", g.b + "B"));
-      }
-      row.append(bd);
-      els.oppHist.append(row);
-    }
-  }
-
-  for (let i = S.mine.length - 1; i >= 0; i--) {
-    const g = S.mine[i];
-    const row = el("div", "myrow" + (i === S.mine.length - 1 ? " latest" : ""));
-    row.append(el("span", "atkNo", "#" + (i + 1)));
-    if (capacity > 2 && g.target != null) {
-      row.append(el("span", "atkTarget", "→P" + (g.target + 1)));
-    }
-    const cw = el("div", "mcards");
-    for (const ch of String(g.num)) cw.append(miniCard(ch));
-    row.append(cw);
-    row.append(el("div", "leader"));
-    const bd = el("div", "mres");
-    if (g.s + g.b === 0) bd.append(el("span", "bdg out", "OUT"));
-    else {
-      if (g.s) bd.append(el("span", "bdg s", g.s + "S"));
-      if (g.b) bd.append(el("span", "bdg b", g.b + "B"));
-    }
-    row.append(bd);
-    els.myHist.append(row);
-  }
-  if (S.mine.length > lastMineLen) els.myHist.scrollTop = els.myHist.scrollHeight;
-  lastMineLen = S.mine.length;
 }
 function resultReasonText(result) {
   if (!result) return "";
@@ -2368,8 +2318,6 @@ function render() {
   const dgLabel = Number.isFinite(digits) ? digits : 4;
   els.room.textContent = room;
   els.digits.textContent = capLabel > 2 ? capLabel + "인·" + dgLabel + "자" : dgLabel + "자리" + (DEMO ? " · DEMO" : "");
-  els.dashBtn.classList.toggle("hidden", S.phase === "waiting");
-  els.histBtn.classList.toggle("hidden", S.phase === "waiting");
   els.waitCode.textContent = room;
   els.wait.classList.toggle("show", S.phase === "waiting");
   renderWait();
@@ -2524,7 +2472,6 @@ function render() {
   updateHist();
   syncSel();
   updateClock();
-  if (dashOpen) renderDash();
 }
 
 function updateClock() {
@@ -3035,7 +2982,6 @@ function doLeave() {
   skipping = false;
   skipFn = null;
   ovHide();
-  closeDash();
   clearGuess();
   room = genCode();
   syncURL();
@@ -3084,18 +3030,12 @@ els.nameInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") els.nameOk.click();
 });
 els.youName.addEventListener("click", () => openName());
-els.dashBtn.addEventListener("click", openDash);
-els.histBtn.addEventListener("click", openDash);
-els.dashTabs.addEventListener("click", (e) => {
-  const tab = e.target.closest(".dashTab");
-  if (!tab || !dashOpen) return;
-  dashTab = tab.dataset.tab || "all";
+els.logTabs.addEventListener("click", (e) => {
+  const tab = e.target.closest(".logTab");
+  if (!tab) return;
+  logTab = tab.dataset.tab || "all";
   sfx.click();
-  renderDash();
-});
-els.dashClose.addEventListener("click", closeDash);
-els.dashModal.addEventListener("pointerdown", (e) => {
-  if (e.target === els.dashModal) closeDash();
+  updateHist();
 });
 
 function judgeMock(secret, guess) {

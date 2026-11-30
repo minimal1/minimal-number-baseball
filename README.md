@@ -14,9 +14,6 @@ WebAudio 합성음으로 만들었다.
   각 행에는 `공격자 → 대상`, 숫자 카드, `OUT`/`nS`/`nB`, 자동 투구·K.O. 여부가 나온다.
 - 공격 이력 헤더의 `확대`를 누르면 카드 선택 영역을 덮으며 화면 아래까지 펼쳐지고,
   `축소`를 누르면 원래 크기로 돌아온다.
-- 로비와 게임 상단에 현재 게임 중인 접속자 수를 실시간으로 보여준다.
-  서버의 Presence Durable Object가 방마다 연결된 플레이어를 집계하고,
-  `/presence` WebSocket으로 접속자 수가 바뀔 때마다 모든 화면에 밀어준다.
 - 방을 만든 첫 플레이어가 방장이다. `게임 시작`은 방장만 누를 수 있고,
   방장이 나가면 남은 플레이어 중 가장 앞 좌석이 방장을 이어받는다.
 - 공격 제출은 `PITCH!`. 상대의 공격은 `INCOMING!` 경고와 피격 연출로 구분한다.
@@ -42,9 +39,9 @@ baseball/
   docs/index.html        프론트 전체 (단일 파일, 빌드 없음)
   worker/
     src/game.js          순수 게임 로직 (서버·테스트 공용)
-    src/index.js         Worker 진입점 + Durable Object `Room`·`Presence`
+    src/index.js         Worker 진입점 + Hibernation Durable Object `Room`
     test/                node:test 테스트
-    wrangler.toml        DO 바인딩 ROOM·PRESENCE, new_sqlite_classes 마이그레이션
+    wrangler.toml        DO 바인딩 ROOM, new_sqlite_classes 마이그레이션
     package.json         wrangler devDependency
   README.md
 ```
@@ -138,8 +135,10 @@ npx wrangler login
 npm run deploy
 ```
 
-`wrangler.toml`에 `ROOM`/`PRESENCE` Durable Object 바인딩과
+`wrangler.toml`에 `ROOM` Durable Object 바인딩과
 `v1`(`Room`), `v2`(`Presence`) `new_sqlite_classes` 마이그레이션이 들어 있다.
+`v2`는 이미 운영에 적용된 마이그레이션 기록이라 남겨 두지만, `PRESENCE` 바인딩과
+접속자 집계 기능은 제거되어 실제로 사용되지 않는다.
 `npm run deploy`가 마이그레이션을 함께 적용하므로 별도 D1/KV 설정은 필요 없다.
 `ALLOWED_ORIGIN`은 GitHub Pages Origin인 `https://minimal1.github.io`로 설정되어 있다.
 커스텀 도메인을 쓰거나 여러 Origin을 허용하려면 쉼표로 추가한다.
@@ -154,8 +153,7 @@ ALLOWED_ORIGIN = "https://minimal1.github.io,https://<custom-domain>"
 
 배포가 끝나면 Cloudflare가 출력하는 `https://number-baseball.<계정-서브도메인>.workers.dev`
 주소를 확인한다. 이 주소의 `https://`를 `wss://`로 바꾼 값이 프론트의 `WORKER_URL`이다.
-`https://<worker>/stats`가 `{"online":N}`을 돌려주면 접속자 집계도 정상이다.
-프론트는 같은 Worker의 `wss://<worker>/presence`에 붙어 접속자 수를 실시간으로 받는다.
+실제 연결 확인은 프론트의 방 만들기와 `wss://<worker>/ws?room=...` WebSocket으로 한다.
 
 ### GitHub Pages
 
@@ -185,8 +183,6 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 ## 메시지 프로토콜
 
 접속: `wss://.../ws?room=CODE&d=4&p=2|3|4`
-접속자 수: `GET https://.../stats` → `{ "online": N }`
-접속자 수 실시간: `wss://.../presence` → `{ "t": "online", "n": N }`
 
 | 방향 | 메시지 |
 | --- | --- |
@@ -228,15 +224,23 @@ const WORKER_URL = "wss://number-baseball.<계정-서브도메인>.workers.dev";
 서버는 phase가 `over`가 되기 전에는 어떤 상대의 비밀 숫자도 메시지에 담지 않는다.
 메시지는 최대 300자, 이름은 12자로 제한한다. 정원을 넘는 접속자는 `full`을 받고 연결이 닫힌다.
 
-`/stats`는 `Origin`이 `ALLOWED_ORIGIN`에 포함될 때만 CORS 응답을 주고,
-`Presence` Durable Object가 방별로 연결된 플레이어를 집계해 `online`을 돌려준다.
-프론트는 `/presence` WebSocket으로 접속자 수가 바뀔 때마다 즉시 갱신하고,
-`/stats`는 첫 로딩과 60초 주기의 안전한 폴백으로만 쓴다.
+## Hibernation과 무료 한도
+
+- `Room`은 `state.acceptWebSocket()`으로 연결을 받고 `webSocketMessage`·
+  `webSocketClose`·`webSocketError`에서만 깨어난다.
+- 방 상태와 플레이어 목록은 DO storage에 저장하고, 재기동 시 WebSocket attachment와
+  storage를 함께 복원한다.
+- 턴 마감과 재접속 유예는 `setTimeout`이 아니라 DO alarm 하나로 관리한다.
+  알람이 없고 WebSocket 이벤트도 없으면 방은 잠들어 실행 시간이 쌓이지 않는다.
+- 클라이언트 핑은 30초 간격이다. 예전 1.5초 핑과 30초 접속자 집계 알람이
+  DO를 계속 깨우던 문제를 없앴다.
+- 접속자 수 집계용 `Presence` Durable Object와 `/stats`·`/presence` 엔드포인트는 제거했다.
+- 배포 직후 이미 진행 중이던 예전 메모리 기반 방은 한 번 초기화될 수 있다.
 
 ## 재접속
 
 - 같은 `pid`로 다시 `join`하면 기존 연결을 교체하고 좌석·비밀·기록을 유지한다.
-- 클라이언트는 끊김 감지 시 1.5초 후 재접속하고, 핑/퐁 워치독으로 반쯤 끊긴 소켓도 복구한다.
+- 클라이언트는 끊김 감지 시 1.5초 후 재접속하고, 30초 핑/퐁 워치독으로 반쯤 끊긴 소켓도 복구한다.
 - 재접속 직후 첫 state는 애니메이션 없이 동기화만 한다.
 - 3·4인전에서 탈락자가 끊겨도 경기 타이머는 멈추지 않는다. 진행 중인 생존자가 끊기면 멈춘다.
 - 서버는 연결이 끊긴 플레이어를 15초 동안 유예한다. 유예가 끝나면 진행 중인 경기는 기권,
@@ -251,13 +255,14 @@ cd worker
 npm test
 ```
 
-`node:test` 기반 62개 테스트가 1대1/3·4인 판정, 방장 시작, 지목과 즉시 탈락, 최후 생존자,
+`node:test` 기반 58개 테스트가 1대1/3·4인 판정, 방장 시작, 지목과 즉시 탈락, 최후 생존자,
 마지막 기회/무승부, 재대결 초기화, 시점별 state, 상대 비밀 비노출,
 1~5분 비밀 선택/턴 타이머와 락 유지 자동 투구, 3인실·4인실 정원 초과,
-나가기/끊김 기권과 재접속 유예 취소, Presence 집계·만료·실시간 push·`/stats` CORS를 검사한다.
+나가기/끊김 기권과 재접속 유예 취소, Hibernation 재기동 후 상태·소켓 복원,
+alarm 기반 자동 투구와 알람 재예약을 검사한다.
 
 ## 참고
 
-- `Room`의 판 상태는 메모리에 있다. 진행 중 예기치 않은 DO 재시작(배포 등)이 있으면 판이 초기화될 수 있다.
-  같은 탭에서의 재접속은 지원한다. `Presence`의 접속자 집계는 DO storage에 저장된다.
+- `Room`은 판 상태를 DO storage에 저장하므로 Hibernation 재기동 후에도 좌석·비밀·기록과
+  남은 타이머를 복원한다. 단, DO 자체가 삭제되거나 저장소를 초기화하면 판도 사라진다.
 - 효과음은 WebAudio로 즉석 합성하며 파일을 쓰지 않는다. 우하단 `♪` 버튼으로 음소거할 수 있다.

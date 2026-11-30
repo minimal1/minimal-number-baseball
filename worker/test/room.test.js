@@ -11,11 +11,52 @@ import {
   TURN_MS,
 } from '../src/game.js';
 
-function fakeWs() {
+function fakeState(initial) {
+  const data = new Map();
+  if (initial) data.set('room', structuredClone(initial));
+  let alarmAt = null;
+  return {
+    data,
+    alarmAt: () => alarmAt,
+    storage: {
+      async get(key) {
+        return data.has(key) ? structuredClone(data.get(key)) : undefined;
+      },
+      async put(key, value) {
+        data.set(key, structuredClone(value));
+      },
+      async setAlarm(at) {
+        alarmAt = at;
+      },
+      async deleteAlarm() {
+        alarmAt = null;
+      },
+      async getAlarm() {
+        return alarmAt;
+      },
+    },
+    sockets: [],
+    acceptWebSocket(ws) {
+      this.sockets.push(ws);
+    },
+    getWebSockets() {
+      return this.sockets.slice();
+    },
+  };
+}
+
+function fakeWs(attachment = null) {
   return {
     sent: [],
+    attachment,
     send(raw) { this.sent.push(JSON.parse(raw)); },
     close() {},
+    serializeAttachment(value) {
+      this.attachment = structuredClone(value);
+    },
+    deserializeAttachment() {
+      return this.attachment ? structuredClone(this.attachment) : null;
+    },
   };
 }
 
@@ -63,13 +104,12 @@ function addFourPlayers(room) {
   return sockets;
 }
 
-test('Room timeout auto-pitches with locks preserved', async () => {
+test('Room alarm auto-pitches with locks preserved', async () => {
   const { room, ws0 } = playingRoom();
   try {
     setLocks(room.game, 0, [null, '3', null, '9']);
-    room.game.turnEndsAt = Date.now() + 60;
-    room.scheduleTurnTimer();
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    room.game.turnEndsAt = Date.now() - 1;
+    await room.alarm();
 
     assert.equal(room.game.hist[0].length, 1);
     const g = room.game.hist[0][0];
@@ -96,10 +136,11 @@ test('Room pauses the clock on disconnect and restarts it on reconnect', () => {
 
     room.onClose(ws1);
     assert.equal(room.game.turnEndsAt, null);
-    assert.equal(room.turnTimer, null);
+    assert.equal(room.disconnectDeadlines.size, 1);
 
     room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4);
     assert.ok(room.game.turnEndsAt > Date.now());
+    assert.equal(room.disconnectDeadlines.size, 0);
     const state = ws1.sent.filter((m) => m.t === 'state').at(-1);
     assert.ok(state.turnLeftMs > TURN_MS - 2000);
   } finally {
@@ -107,13 +148,12 @@ test('Room pauses the clock on disconnect and restarts it on reconnect', () => {
   }
 });
 
-test('Room setup timeout fills missing secrets and starts play', async () => {
+test('Room setup alarm fills missing secrets and starts play', async () => {
   const { room, ws1 } = setupRoom();
   try {
     setSecret(room.game, 0, '1357');
-    room.game.turnEndsAt = Date.now() + 40;
-    room.scheduleTurnTimer();
-    await new Promise((resolve) => setTimeout(resolve, 220));
+    room.game.turnEndsAt = Date.now() - 1;
+    await room.alarm();
 
     assert.equal(room.game.phase, 'playing');
     assert.equal(room.game.secrets[0], '1357');
@@ -134,7 +174,8 @@ test('Room setup timeout fills missing secrets and starts play', async () => {
 });
 
 test('Room waits for start, then pauses the setup clock on disconnect', () => {
-  const room = new Room({}, {});
+  const state = fakeState();
+  const room = new Room(state, {});
   try {
     room.digits = 4;
     room.game = createGame(4);
@@ -146,19 +187,20 @@ test('Room waits for start, then pauses the setup clock on disconnect', () => {
     room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4);
     assert.equal(room.game.phase, 'waiting');
     assert.equal(room.game.turnEndsAt, null);
-    assert.equal(room.turnTimer, null);
+    assert.equal(room.alarmAt, null);
 
     room.onStart(ws1);
     assert.equal(room.game.phase, 'setup');
     assert.ok(room.game.turnEndsAt > Date.now());
-    assert.ok(room.turnTimer);
+    assert.equal(room.alarmAt, room.game.turnEndsAt);
 
     room.onClose(ws1);
     assert.equal(room.game.turnEndsAt, null);
-    assert.equal(room.turnTimer, null);
+    assert.equal(room.alarmAt, room.disconnectDeadlines.get('player1'));
 
     room.onJoin(ws1, { pid: 'player1', name: 'B' }, 4);
     assert.ok(room.game.turnEndsAt > Date.now());
+    assert.equal(room.alarmAt, room.game.turnEndsAt);
     const state = ws1.sent.filter((m) => m.t === 'state').at(-1);
     assert.ok(state.turnLeftMs > 58000);
   } finally {
@@ -281,7 +323,7 @@ test('Room starts a fresh setup clock after both players rematch', () => {
     assert.equal(room.game.phase, 'setup');
     assert.deepEqual(room.game.secrets, [null, null]);
     assert.ok(room.game.turnEndsAt > Date.now());
-    assert.ok(room.turnTimer);
+    assert.ok(room.game.turnEndsAt);
   } finally {
     room.clearTurnTimer();
   }
@@ -299,7 +341,7 @@ test('Room accepts four players and rejects a fifth', () => {
     assert.equal(room.players.size, 4);
     assert.equal(room.game.capacity, 4);
     assert.equal(room.game.phase, 'waiting');
-    assert.equal(room.turnTimer, null);
+    assert.equal(room.game.turnEndsAt, null);
 
     const state = sockets[0].sent.filter((m) => m.t === 'state').at(-1);
     assert.equal(state.capacity, 4);
@@ -307,7 +349,7 @@ test('Room accepts four players and rejects a fifth', () => {
 
     room.onStart(sockets[0]);
     assert.equal(room.game.phase, 'setup');
-    assert.ok(room.turnTimer);
+    assert.ok(room.game.turnEndsAt);
 
     const fifth = fakeWs();
     room.onJoin(fifth, { pid: 'player4', name: 'E' }, 4, 4);
@@ -347,7 +389,7 @@ test('Room accepts three players and starts a three player game', () => {
   }
 });
 
-test('Room four player setup timeout fills every missing secret', async () => {
+test('Room four player setup alarm fills every missing secret', async () => {
   const room = new Room({}, {});
   try {
     room.digits = 4;
@@ -355,9 +397,8 @@ test('Room four player setup timeout fills every missing secret', async () => {
     room.game.phase = 'setup';
     addFourPlayers(room);
     setSecret(room.game, 0, '1234');
-    room.game.turnEndsAt = Date.now() + 40;
-    room.scheduleTurnTimer();
-    await new Promise((resolve) => setTimeout(resolve, 220));
+    room.game.turnEndsAt = Date.now() - 1;
+    await room.alarm();
 
     assert.equal(room.game.phase, 'playing');
     assert.equal(room.game.secrets[0], '1234');
@@ -370,7 +411,7 @@ test('Room four player setup timeout fills every missing secret', async () => {
   }
 });
 
-test('Room four player timeout aims at the selected target with locks intact', async () => {
+test('Room four player alarm aims at the selected target with locks intact', async () => {
   const room = new Room({}, {});
   try {
     room.digits = 4;
@@ -384,9 +425,8 @@ test('Room four player timeout aims at the selected target with locks intact', a
     startPlaying(room.game, () => 0, Date.now());
     setLocks(room.game, 0, [null, '3', null, '9']);
     setTarget(room.game, 0, 3);
-    room.game.turnEndsAt = Date.now() + 40;
-    room.scheduleTurnTimer();
-    await new Promise((resolve) => setTimeout(resolve, 220));
+    room.game.turnEndsAt = Date.now() - 1;
+    await room.alarm();
 
     const g = room.game.log.at(-1);
     assert.ok(g);
@@ -447,7 +487,7 @@ test('Room leave during play forfeits and awards the win to the opponent', () =>
 test('Room disconnect grace forfeits after the deadline', async () => {
   const { room, ws0, ws1 } = playingRoom();
   try {
-    room.disconnectGraceMs = 30;
+    room.disconnectGraceMs = 5000;
     room.onClose(ws0);
     assert.equal(room.game.phase, 'playing');
     assert.equal(room.game.turnEndsAt, null);
@@ -455,7 +495,8 @@ test('Room disconnect grace forfeits after the deadline', async () => {
     const during = ws1.sent.filter((m) => m.t === 'state').at(-1);
     assert.ok(during.players[0].graceLeftMs > 0);
 
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    room.disconnectDeadlines.set('player0', Date.now() - 1);
+    await room.alarm();
     assert.equal(room.game.phase, 'over');
     assert.equal(room.game.winnerSeat, 1);
     assert.equal(room.game.endReason, 'disconnect');
@@ -473,14 +514,14 @@ test('Room disconnect grace forfeits after the deadline', async () => {
 test('Room reconnect within the grace period cancels the forfeit', async () => {
   const { room, ws0 } = playingRoom();
   try {
-    room.disconnectGraceMs = 40;
+    room.disconnectGraceMs = 5000;
     room.onClose(ws0);
     const again = fakeWs();
     room.onJoin(again, { pid: 'player0', name: 'A' }, 4);
 
-    assert.equal(room.disconnectTimers.size, 0);
+    assert.equal(room.disconnectDeadlines.size, 0);
     assert.equal(room.game.phase, 'playing');
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await room.alarm();
     assert.equal(room.game.phase, 'playing');
     assert.equal(room.players.get('player0').connected, true);
   } finally {

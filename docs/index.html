@@ -81,17 +81,6 @@ button{font-family:inherit}
   color:var(--cyan);text-shadow:1px 1px 0 var(--dark);margin-top:-5px;
 }
 .lobbySub{font-size:11px;color:var(--muted)}
-.onlinePill{
-  display:inline-flex;align-items:center;gap:6px;
-  font-size:10px;color:var(--muted);
-  padding:4px 10px;border:2px solid var(--dark);border-radius:20px;
-  background:rgba(18,20,31,.42);box-shadow:0 2px 0 rgba(0,0,0,.4);
-}
-.onlinePill b{font-family:'Press Start 2P';font-size:9px;color:var(--green)}
-.onlineLamp{
-  width:8px;height:8px;border-radius:50%;background:var(--green);
-  box-shadow:0 0 7px var(--green);animation:pulse 1.4s infinite;
-}
 .lobbyField{
   width:100%;max-width:280px;display:flex;flex-direction:column;
   gap:4px;text-align:left;
@@ -142,14 +131,6 @@ button{font-family:inherit}
 .minibtn:hover{filter:brightness(1.1);transform:translateY(-1px)}
 .minibtn:active{transform:translateY(3px);box-shadow:0 0 0 var(--dark)}
 .badge-d{padding:7px 9px;font-size:12px;color:var(--cyan);border-radius:10px;white-space:nowrap;flex:0 0 auto}
-.onlineBadge{
-  display:flex;align-items:center;gap:4px;padding:5px 7px;
-  font-size:9px;color:var(--muted);border-radius:10px;
-  white-space:nowrap;flex:0 0 auto;
-}
-.onlineBadge .onlineLamp{width:7px;height:7px;flex:0 0 auto}
-.onlineBadge b{font-family:'Press Start 2P';font-size:8px;color:var(--green)}
-.onlineBadge::after{content:"명";color:var(--dim)}
 .dashBtn{padding:5px 7px;font-size:11px;background:var(--blue);color:#08131f;flex:0 0 auto;white-space:nowrap;min-width:40px}
 .dot{width:14px;height:14px;border-radius:4px;border:2px solid var(--dark);background:var(--red);margin-left:auto;flex:0 0 auto}
 .dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
@@ -1022,8 +1003,6 @@ button{font-family:inherit}
   .chip-room{gap:4px;padding:6px 6px}
   #roomCode{font-size:11px;letter-spacing:1px}
   .badge-d{padding:6px 5px;font-size:10px}
-  .onlineBadge{padding:4px 5px;gap:3px}
-  .onlineBadge b{font-size:7px}
   .dashBtn{padding:4px 5px;font-size:10px;min-width:32px}
   .hand .card{margin-left:0}
   .pcard .nm{font-size:12px}
@@ -1145,8 +1124,6 @@ button{font-family:inherit}
   #roomCode{font-size:11px;letter-spacing:1px;line-height:1.15}
   .minibtn{padding:4px 6px;font-size:11px}
   .badge-d{padding:5px 6px;font-size:10px;line-height:1.15}
-  .onlineBadge{padding:4px 5px;font-size:8px;gap:3px}
-  .onlineBadge b{font-size:7px}
   .dot{width:12px;height:12px}
   .vsrow{gap:6px}
   .vsBadge{font-size:11px}
@@ -1207,7 +1184,6 @@ button{font-family:inherit}
     <div class="lobbyTitle">숫자야구</div>
     <div class="lobbyEn">NUMBER BASEBALL</div>
     <div class="lobbySub">친구와 1대1 · 3·4인 생존전</div>
-    <div class="onlinePill"><span class="onlineLamp"></span>현재 <b id="lobbyOnline">-</b>명 게임 중</div>
     <label class="lobbyField">
       <span class="lobbyLabel">닉네임</span>
       <input id="lobbyName" class="pixelInput" maxlength="12" placeholder="이름 입력" autocomplete="off">
@@ -1226,9 +1202,6 @@ button{font-family:inherit}
       <button id="copyBtn" class="minibtn" type="button">복사</button>
     </div>
     <div id="digitsBadge" class="panel badge-d">4자리</div>
-    <div id="onlineBadge" class="panel onlineBadge hidden" title="현재 게임 중인 플레이어">
-      <span class="onlineLamp"></span><b id="headerOnline">-</b>
-    </div>
     <div id="connDot" class="dot" title="연결 상태"></div>
   </header>
 
@@ -1403,9 +1376,6 @@ button{font-family:inherit}
 <script>
 "use strict";
 const WORKER_URL = "wss://number-baseball.jcm940308.workers.dev";
-const HTTP_WORKER = WORKER_URL
-  ? WORKER_URL.replace(/^wss:/, "https:").replace(/^ws:/, "http:")
-  : "";
 
 const QS = new URLSearchParams(location.search);
 const IS_LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
@@ -1436,8 +1406,7 @@ const $ = (id) => document.getElementById(id);
 const appEl = $("app"), ov = $("ov"), ovInner = $("ovInner"), flashEl = $("flash");
 const els = {
   lobby: $("lobbyPanel"), gameScreen: $("gameScreen"), lobbyName: $("lobbyName"),
-  lobbyOnline: $("lobbyOnline"), lobbyInvite: $("lobbyInvite"), lobbyInviteCode: $("lobbyInviteCode"),
-  onlineBadge: $("onlineBadge"), headerOnline: $("headerOnline"),
+  lobbyInvite: $("lobbyInvite"), lobbyInviteCode: $("lobbyInviteCode"),
   createRoom: $("createRoomBtn"), joinRoom: $("joinRoomBtn"),
   joinModal: $("joinModal"), joinCode: $("joinCode"), joinOk: $("joinOk"), joinCancel: $("joinCancel"), joinErr: $("joinErr"),
   room: $("roomCode"), copy: $("copyBtn"), digits: $("digitsBadge"), dot: $("connDot"),
@@ -1480,9 +1449,6 @@ let startPending = false, startTimer = null;
 let suppressClickUntil = 0;
 let loaderOpen = false, loaderTimer = null;
 let oppGraceDeadline = 0, oppGraceName = "";
-let onlineCount = null, onlineTimer = null;
-let presenceWs = null, presenceTimer = null;
-let onlineSig = "";
 
 function el(tag, cls, txt) {
   const e = document.createElement(tag);
@@ -1495,104 +1461,6 @@ function genCode() {
   let s = "";
   for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)];
   return s;
-}
-function statsUrl() {
-  if (DEMO) return null;
-  const base = IS_LOCAL ? "http://" + location.hostname + ":8787" : HTTP_WORKER;
-  return base ? base.replace(/\/$/, "") + "/stats" : null;
-}
-function presenceUrl() {
-  if (DEMO) return null;
-  if (IS_LOCAL) return "ws://" + location.hostname + ":8787/presence";
-  if (!WORKER_URL) return null;
-  return WORKER_URL.replace(/\/$/, "") + "/presence";
-}
-function updateOnlineUI() {
-  const label = onlineCount == null ? "-" : String(onlineCount);
-  els.lobbyOnline.textContent = label;
-  if (onlineCount == null) {
-    els.onlineBadge.classList.add("hidden");
-  } else {
-    els.onlineBadge.classList.remove("hidden");
-    els.headerOnline.textContent = label;
-  }
-}
-function setOnline(n) {
-  if (typeof n !== "number" || !Number.isFinite(n)) return;
-  onlineCount = Math.max(0, Math.floor(n));
-  updateOnlineUI();
-}
-async function refreshOnline() {
-  const url = statsUrl();
-  if (!url) {
-    onlineCount = null;
-    updateOnlineUI();
-    return;
-  }
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 5000);
-  try {
-    const res = await fetch(url, { cache: "no-store", signal: ctl.signal });
-    if (!res.ok) return;
-    const data = await res.json();
-    setOnline(data.online);
-  } catch (_) {
-  } finally {
-    clearTimeout(timer);
-  }
-}
-function schedulePresenceRetry() {
-  if (DEMO) return;
-  clearTimeout(presenceTimer);
-  presenceTimer = setTimeout(connectPresence, 1500);
-}
-function connectPresence() {
-  if (DEMO) {
-    onlineCount = null;
-    updateOnlineUI();
-    return;
-  }
-  const url = presenceUrl();
-  if (!url) return;
-  clearTimeout(presenceTimer);
-  if (presenceWs && (presenceWs.readyState === 0 || presenceWs.readyState === 1)) return;
-  let sock;
-  try {
-    sock = new WebSocket(url);
-  } catch (_) {
-    schedulePresenceRetry();
-    return;
-  }
-  presenceWs = sock;
-  sock.onopen = () => {
-    refreshOnline();
-  };
-  sock.onmessage = (e) => {
-    let m;
-    try { m = JSON.parse(e.data); } catch (_) { return; }
-    if (m && m.t === "online") setOnline(m.n);
-  };
-  sock.onclose = () => {
-    if (presenceWs !== sock) return;
-    presenceWs = null;
-    schedulePresenceRetry();
-  };
-  sock.onerror = () => {};
-}
-function wakePresence() {
-  if (DEMO) return;
-  if (!presenceWs || presenceWs.readyState > 1) {
-    clearTimeout(presenceTimer);
-    connectPresence();
-  } else {
-    refreshOnline();
-  }
-}
-function startOnlineUpdates() {
-  refreshOnline();
-  connectPresence();
-  clearInterval(onlineTimer);
-  onlineTimer = setInterval(refreshOnline, 60000);
 }
 function syncURL() {
   const u = new URL(location.href);
@@ -1622,7 +1490,6 @@ function renderLobby() {
     els.lobbyInvite.classList.add("hidden");
     if (document.activeElement !== els.joinCode) els.joinCode.value = "";
   }
-  updateOnlineUI();
   applyScreen();
 }
 function takeLobbyName() {
@@ -1653,7 +1520,6 @@ function resetRoomState() {
   oppGraceDeadline = 0;
   oppGraceName = "";
   lastHistSig = "";
-  onlineSig = "";
   q = [];
   skipping = false;
   skipFn = null;
@@ -1684,7 +1550,6 @@ function goLobby(message, isError) {
   hideLoader();
   renderLobby();
   syncURL();
-  setTimeout(refreshOnline, 500);
   if (message) toast(message, isError ? "err" : "");
 }
 function enterRoom(code, title, sub) {
@@ -1696,7 +1561,6 @@ function enterRoom(code, title, sub) {
   syncURL();
   showLoader(title, sub);
   connect();
-  setTimeout(refreshOnline, 1200);
 }
 function createRoom() {
   if (inRoom) return;
@@ -2099,8 +1963,8 @@ function startHeartbeat() {
   pingTimer = setInterval(() => {
     if (!ws) return;
     if (ws.readyState === 1) send({ t: "ping" });
-    if (ws.readyState === 2 || ws.readyState === 3 || Date.now() - lastPong > 6000) forceReconnect();
-  }, 1500);
+    if (ws.readyState === 2 || ws.readyState === 3 || Date.now() - lastPong > 45000) forceReconnect();
+  }, 30000);
 }
 function stopHeartbeat() {
   clearInterval(pingTimer);
@@ -2128,7 +1992,6 @@ function renderConn() {
   updateNetBanner();
 }
 addEventListener("online", () => {
-  wakePresence();
   if (!inRoom) return;
   if (connState !== "on") {
     clearTimeout(wsTimer);
@@ -2137,7 +2000,6 @@ addEventListener("online", () => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
-  wakePresence();
   if (!inRoom) return;
   if (connState !== "on") {
     clearTimeout(wsTimer);
@@ -2297,11 +2159,6 @@ function onState(st) {
   }
   prevS = st;
   S = st;
-  const onlineStateSig = (st.players || []).map((p) => (p.connected ? "1" : "0")).join("");
-  if (onlineStateSig !== onlineSig) {
-    onlineSig = onlineStateSig;
-    setTimeout(refreshOnline, 900);
-  }
   updateGrace(st);
   render();
   hideLoader();
@@ -4234,7 +4091,6 @@ els.digits.textContent = capacity > 2 ? capacity + "인·" + digits + "자" : di
 els.room.textContent = room || "----";
 els.waitCode.textContent = room || "-----";
 renderLobby();
-startOnlineUpdates();
 if (DEMO) toast("데모 모드 — CPU와 대전", "");
 </script>
 </body>

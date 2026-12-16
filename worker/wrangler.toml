@@ -16,3 +16,9 @@ new_sqlite_classes = ["Room"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Presence"]
+
+# Workers Logs: 요청·Durable Object 로그를 대시보드(Observability)에 저장한다.
+# 무료 플랜은 하루 0.5GB까지 수집, 최대 7일 보관.
+[observability]
+enabled = true
+head_sampling_rate = 1
